@@ -109,6 +109,26 @@ test('refresh off the thread, close deferred while it reads', { skip }, async ()
   refreshed.close();
 });
 
+test('closed, reopened and closed again during one refresh: no descriptor leaked (#63)', { skip }, async () => {
+  // The sequence of the audit: the second close used to overwrite the deferred descriptor, so the
+  // first one was never closed. Now only the descriptor the refresh reads is deferred.
+  const attr = new SysfsAttribute(path.join(root, 'attr/reopened'));
+  write(attr.file, 80);
+  const before = fs.readdirSync('/proc/self/fd').length;
+  assert.equal(attr.readInt(), 80);
+  attr.refreshAsync();
+  attr.close();
+  assert.equal(attr.readInt(), 80, 'reopened while the refresh is in flight');
+  assert.equal(openUnderRoot().length, 2, 'the refreshed descriptor and the new one');
+  attr.close();
+  assert.equal(openUnderRoot().length, 1, 'the new descriptor is closed at once');
+  for (const deadline = Date.now() + 2000; openUnderRoot().length > 0 && Date.now() < deadline; ) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.deepEqual(openUnderRoot(), [], 'the refreshed descriptor closed once its read completed');
+  assert.equal(fs.readdirSync('/proc/self/fd').length, before, 'descriptor count back to the start');
+});
+
 describe('cpufreq', { skip }, () => {
   // Two clusters of 4 cores (shared policies) and two cores with a policy each.
   const tree = path.join(root, 'clusters');

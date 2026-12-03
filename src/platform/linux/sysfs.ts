@@ -86,14 +86,33 @@ function closeQuietly(fd: number): void {
  * battery in 9 µs instead of 57, reads back to back).
  * A failed read closes the descriptor and retries once with a fresh one (device removed and back,
  * core offlined); `close()` releases it when the provider drops the attribute.
+ *
+ * The file is opened again by path, so a provider that must not read another device under the same
+ * path gives the device's canonical path ({@link realpath}: `/sys/devices/...`, which disappears with
+ * the device, unlike a `/sys/class/...` number reused by the next driver to load) and, where even that
+ * path is a reused number (virtual devices such as thermal zones), an `identity` check (#64).
  */
 export class SysfsAttribute {
   private fd = -1;
-  private refreshing = false;
-  /** A descriptor closed while a refresh was reading it: closed when that read completes. */
-  private closeAfterRefresh = -1;
+  /** The descriptor a {@link refreshAsync} read is in flight on, or -1. */
+  private refreshingFd = -1;
+  /**
+   * Whether {@link refreshingFd} was closed while the refresh read it: its number must not be reused
+   * before that read completes, so the refresh callback closes it. Only that descriptor is deferred: a
+   * descriptor opened after it is closed at once (no refresh reads it), so a close, reopen and close
+   * during one refresh leaks nothing (issue #63).
+   */
+  private closeAfterRefresh = false;
 
-  constructor(public readonly file: string) {}
+  /**
+   * @param file - Path of the attribute.
+   * @param identity - Checked each time a descriptor is opened: `false` (another device now answers at
+   *   this path) closes it and the read fails, as for a device gone.
+   */
+  constructor(
+    public readonly file: string,
+    private readonly identity?: () => boolean,
+  ) {}
 
   /** The content without surrounding whitespace, or `null` if unreadable. */
   public readText(): string | null {
@@ -115,15 +134,16 @@ export class SysfsAttribute {
    * or while a refresh is in flight.
    */
   public refreshAsync(): void {
-    if (this.fd < 0 || this.refreshing) {
+    if (this.fd < 0 || this.refreshingFd >= 0) {
       return;
     }
-    this.refreshing = true;
-    fs.read(this.fd, REFRESH_BUFFER, 0, REFRESH_BUFFER.length, 0, () => {
-      this.refreshing = false;
-      if (this.closeAfterRefresh >= 0) {
-        closeQuietly(this.closeAfterRefresh);
-        this.closeAfterRefresh = -1;
+    const fd = this.fd;
+    this.refreshingFd = fd;
+    fs.read(fd, REFRESH_BUFFER, 0, REFRESH_BUFFER.length, 0, () => {
+      this.refreshingFd = -1;
+      if (this.closeAfterRefresh) {
+        this.closeAfterRefresh = false;
+        closeQuietly(fd);
       }
     });
   }
@@ -133,8 +153,8 @@ export class SysfsAttribute {
     if (this.fd < 0) {
       return;
     }
-    if (this.refreshing) {
-      this.closeAfterRefresh = this.fd; // the refresh still reads it: its number must not be reused yet
+    if (this.fd === this.refreshingFd) {
+      this.closeAfterRefresh = true; // the refresh still reads it: its number must not be reused yet
     } else {
       closeQuietly(this.fd);
     }
@@ -148,6 +168,10 @@ export class SysfsAttribute {
       try {
         if (reopened) {
           this.fd = fs.openSync(this.file, 'r');
+          if (this.identity && !this.identity()) {
+            this.close();
+            return -1;
+          }
         }
         return fs.readSync(this.fd, ATTRIBUTE_BUFFER, 0, ATTRIBUTE_BUFFER.length, 0);
       } catch {

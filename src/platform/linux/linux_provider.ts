@@ -13,6 +13,7 @@ import { CpuProvider } from './cpu.js';
 import { CpuFreqProvider } from './cpufreq.js';
 import { CpuTempProvider } from './cputemp.js';
 import { MemoryProvider } from './memory.js';
+import { monotonicNow } from '../../clock.js';
 
 /** Component readings older than this many temperature intervals are not shown (stuck device). */
 const COMPONENT_STALE_INTERVALS = 3;
@@ -24,7 +25,7 @@ export interface LinuxProviderOptions {
   sysRoot?: string;
   /** Root of the procfs tree (default `/proc`). */
   procRoot?: string;
-  /** Clock (ms since epoch, default `Date.now`). */
+  /** Monotonic clock in ms (default `performance.now()`, src/clock.ts): caches and rescans. */
   now?: () => number;
 }
 
@@ -42,7 +43,7 @@ export class LinuxTelemetryProvider implements TelemetryPlatformProvider {
   private readonly mem: MemoryProvider;
   private readonly batt: BatteryProvider;
 
-  constructor({ sysRoot = '/sys', procRoot = '/proc', now = Date.now }: LinuxProviderOptions = {}) {
+  constructor({ sysRoot = '/sys', procRoot = '/proc', now = monotonicNow }: LinuxProviderOptions = {}) {
     this.now = now;
     this.cpu = new CpuProvider(procRoot);
     this.freq = new CpuFreqProvider(sysRoot, now);

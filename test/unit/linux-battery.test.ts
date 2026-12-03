@@ -1,7 +1,7 @@
 // Linux battery time remaining against a mocked sysfs tree (#3): driver estimates, energy over power,
 // charge over current (signed or not), states without a time, zero or missing rates, implausible
-// values, several batteries, discovery (system batteries only, rescan while none is found, #45), and
-// the tooltip row.
+// values, several batteries, discovery (system batteries only, rescan while none is found, #45; rescan
+// once a minute, batteries added, removed or replaced, by canonical path, #64), and the tooltip row.
 //
 // Usage (any OS):  pnpm test
 import assert from 'node:assert/strict';
@@ -183,3 +183,104 @@ test('tooltip row and icon', () => {
   assert.match(row(notCharging), /Not charging\s+│ AC Connected/);
   assert.ok(renderBattery(notCharging, ctx, false).text.startsWith('$(plug)'), 'not charging: plug icon, not the battery');
 });
+
+/**
+ * A battery as in sysfs: its directory under `devices/` and a `class/power_supply/<name>` link to it
+ * (replaced if present).
+ */
+function linkedBattery(root: string, name: string, device: string, files: Files): string {
+  const dir = path.join(root, 'devices', device, 'power_supply', name);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [file, value] of Object.entries({ type: 'Battery', ...files })) {
+    fs.writeFileSync(path.join(dir, file), `${value}\n`);
+  }
+  const link = path.join(root, 'class/power_supply', name);
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.rmSync(link, { force: true });
+  fs.symlinkSync(dir, link);
+  return dir;
+}
+
+/** Files open in this process under `root` (canonical paths), or null without /proc/self/fd. */
+function openUnder(root: string): string[] | null {
+  if (!fs.existsSync('/proc/self/fd')) {
+    return null;
+  }
+  const real = fs.realpathSync(root);
+  const files: string[] = [];
+  for (const fd of fs.readdirSync('/proc/self/fd')) {
+    try {
+      const target = fs.readlinkSync(path.join('/proc/self/fd', fd));
+      if (target.startsWith(real + path.sep)) {
+        files.push(path.relative(real, target));
+      }
+    } catch {
+      // closed while listing (the readdir descriptor itself)
+    }
+  }
+  return files.sort();
+}
+
+const capacityOnly = (status: string, capacity: number): Files => ({ status, capacity });
+
+test('batteries rescanned once a minute: one added, then removed (#64)', () => {
+  // The audit's case: one battery at 80 %, a second one at 20 % added later. Before #64 the rescan ran
+  // only while no battery was found: still 80 % after 10 minutes.
+  let now = 1_000_000;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirabar-sysfs-'));
+  roots.push(root);
+  linkedBattery(root, 'BAT0', 'LNXSYSTM:00/PNP0C0A:00', capacityOnly('Discharging', 80));
+  const provider = new BatteryProvider(root, () => now);
+  assert.equal(provider.sample()?.percent, 80);
+  const bat1 = linkedBattery(root, 'BAT1', 'LNXSYSTM:00/PNP0C0A:01', capacityOnly('Discharging', 20));
+  now += 59_999;
+  assert.equal(provider.sample()?.percent, 80, 'no rescan before 60 s');
+  const before = openUnder(root);
+  now += 1;
+  assert.equal(provider.sample()?.percent, 50, 'second battery found by the rescan');
+  if (before) {
+    assert.deepEqual(before, ['devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0/capacity', 'devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0/status']);
+    assert.deepEqual(openUnder(root), [...before, 'devices/LNXSYSTM:00/PNP0C0A:01/power_supply/BAT1/capacity', 'devices/LNXSYSTM:00/PNP0C0A:01/power_supply/BAT1/status'].sort(), 'BAT0 files kept open, BAT1 opened');
+  }
+
+  // Same batteries at the next rescan: nothing reopened.
+  now += 60_000;
+  assert.equal(provider.sample()?.percent, 50);
+  if (before) {
+    assert.equal(openUnder(root)!.length, 4, 'same descriptors');
+  }
+
+  // The second battery removed: back to the first one, its files closed.
+  fs.rmSync(path.join(root, 'class/power_supply/BAT1'));
+  fs.rmSync(bat1, { recursive: true });
+  now += 60_000;
+  assert.equal(provider.sample()?.percent, 80, 'removed battery dropped by the rescan');
+  if (before) {
+    assert.deepEqual(openUnder(root), before, 'its descriptors closed');
+  }
+  provider.dispose();
+  if (before) {
+    assert.deepEqual(openUnder(root), [], 'all closed on dispose');
+  }
+});
+
+test('a battery is its device, not its name: BAT0 now another device gets new files (#64)', () => {
+  // Swappable battery replaced, or another driver taking the name: the link points to another device.
+  // On tmpfs the open descriptors of the old battery keep reading its last values (on sysfs they would
+  // fail), so the test checks that the new device's files are read, not that the old ones fail.
+  let now = 1_000_000;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirabar-sysfs-'));
+  roots.push(root);
+  linkedBattery(root, 'BAT0', 'LNXSYSTM:00/PNP0C0A:00', capacityOnly('Discharging', 80));
+  const provider = new BatteryProvider(root, () => now);
+  assert.equal(provider.sample()?.percent, 80);
+  linkedBattery(root, 'BAT0', 'platform/sbs-battery', capacityOnly('Charging', 35));
+  now += 60_000;
+  assert.deepEqual([provider.sample()?.percent, provider.sample()?.status], [35, 'Charging'], 'the new device read');
+  const open = openUnder(root);
+  if (open) {
+    assert.deepEqual(open, ['devices/platform/sbs-battery/power_supply/BAT0/capacity', 'devices/platform/sbs-battery/power_supply/BAT0/status'], 'old files closed');
+  }
+  provider.dispose();
+});
+

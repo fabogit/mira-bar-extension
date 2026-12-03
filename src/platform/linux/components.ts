@@ -11,6 +11,7 @@ import {
   readTextAsync,
   realpathAsync,
 } from './sysfs.js';
+import { monotonicNow, NEVER } from '../../clock.js';
 
 /** Interval between two scans of hwmon and power_supply (hotplug, driver reloads). */
 const RESCAN_MS = 60_000;
@@ -49,7 +50,7 @@ interface ComponentSensor {
 
 /** Latest pass over the component sensors. */
 export interface ComponentReadings {
-  /** Time the pass started (ms since epoch). */
+  /** Time the pass started (monotonic ms, src/clock.ts). */
   at: number;
   sensors: TempSensorReading[];
 }
@@ -68,7 +69,7 @@ export interface ComponentReadings {
  */
 export class ComponentTempProvider {
   private sensors: readonly ComponentSensor[] = [];
-  private scannedAt = 0;
+  private scannedAt = NEVER;
   private inFlight: Promise<void> | null = null;
   private last: ComponentReadings | null = null;
   private mode: ComponentSensorsMode = 'awake';
@@ -77,11 +78,11 @@ export class ComponentTempProvider {
 
   /**
    * @param sysRoot - Root of the sysfs tree (tests pass a mocked tree).
-   * @param now - Clock (ms since epoch).
+   * @param now - Monotonic clock in ms (src/clock.ts).
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = monotonicNow,
   ) {}
 
   /** Latest completed pass, or `null` before the first one completes (always `null` in 'off' mode). */
@@ -100,7 +101,7 @@ export class ComponentTempProvider {
     this.generation++;
     if (mode === 'off' || this.mode === 'off') {
       this.sensors = [];
-      this.scannedAt = 0;
+      this.scannedAt = NEVER;
       this.last = null;
     }
     this.mode = mode;
@@ -133,7 +134,7 @@ export class ComponentTempProvider {
     const skipAsleep = this.mode === 'awake';
     const at = this.now();
     try {
-      if (this.scannedAt === 0 || at - this.scannedAt >= RESCAN_MS) {
+      if (this.scannedAt === NEVER || at - this.scannedAt >= RESCAN_MS) {
         const found = await this.scan(skipAsleep);
         if (generation !== this.generation) {
           return;
@@ -220,12 +221,15 @@ export class ComponentTempProvider {
       } else if (WIFI_HWMON_NAME.test(name) || (device !== null && device.includes(`${path.sep}ieee80211${path.sep}`))) {
         kind = 'wifi';
       }
-      if (!kind) {
+      // Read by the canonical path (/sys/devices/...), which disappears with the device: between two
+      // scans a hwmon number reused by another driver is not read under this sensor's label (#64).
+      const realDir = kind ? await realpathAsync(dirPath) : null;
+      if (!kind || realDir === null) {
         continue;
       }
       await add(
-        { kind, id: device !== null ? path.basename(device) : dir, inputPath: path.join(dirPath, 'temp1_input'), divisor: 1000, limitsDir: dirPath },
-        device ?? (await realpathAsync(dirPath)),
+        { kind, id: device !== null ? path.basename(device) : dir, inputPath: path.join(realDir, 'temp1_input'), divisor: 1000, limitsDir: realDir },
+        device ?? realDir,
       );
     }
 
@@ -237,7 +241,11 @@ export class ComponentTempProvider {
       }
       // Same rule as the other sensors: an ACPI battery has no runtime PM in its chain (always read), a
       // fuel gauge on I2C/SMBus (sbs-battery, bq27xxx) sits behind a controller that can be suspended.
-      await add({ kind: 'battery', id: dir, inputPath: path.join(dirPath, 'temp'), divisor: 10, limitsDir: null }, await realpathAsync(dirPath));
+      const realDir = await realpathAsync(dirPath);
+      if (realDir === null) {
+        continue; // gone since the listing
+      }
+      await add({ kind: 'battery', id: dir, inputPath: path.join(realDir, 'temp'), divisor: 10, limitsDir: null }, realDir);
     }
 
     const order = Object.keys(KINDS) as ComponentKind[];

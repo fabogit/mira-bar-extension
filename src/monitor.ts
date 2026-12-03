@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { NEVER, SYSTEM_CLOCK, type Clock } from './clock.js';
 import { otherOption, readStoredIntervals, TOOLTIP_SECTIONS, type MiraBarConfig, type TooltipSection } from './config.js';
 import { formatClock, formatDuration, renderDynamicAsciiTable } from './format.js';
 import {
@@ -52,7 +53,7 @@ const FIRST_CPU_DELTA_MS = 500;
 /** Disk requests allowed in flight at once: the current one plus one superseded (possibly hung) one. */
 const MAX_DISK_IN_FLIGHT = 2;
 
-const zeros = (): Record<TooltipSection, number> => ({ cpu: 0, freq: 0, temp: 0, mem: 0, battery: 0, disk: 0 });
+const never = (): Record<TooltipSection, number> => ({ cpu: NEVER, freq: NEVER, temp: NEVER, mem: NEVER, battery: NEVER, disk: NEVER });
 
 /**
  * Owns the status bar widgets and their schedule.
@@ -60,7 +61,9 @@ const zeros = (): Record<TooltipSection, number> => ({ cpu: 0, freq: 0, temp: 0,
  * Each section has two intervals (config.ts): the status bar interval, at which it reads its source and
  * updates its text, and the tooltip interval (Static mode), at which its tooltip is rebuilt from the
  * latest reading. There is no global tick: one timer wakes up at the earliest deadline among the visible
- * sections, and hidden sections cost nothing.
+ * sections, and hidden sections cost nothing. The schedule runs on a monotonic clock (#62): a wall clock
+ * set back or forward neither stops the reads nor makes them burst; the wall clock gives only the update
+ * time shown in the tooltips.
  */
 export class ResourceMonitor implements vscode.Disposable {
   private items: Record<TooltipSection, vscode.StatusBarItem>;
@@ -68,12 +71,12 @@ export class ResourceMonitor implements vscode.Disposable {
   private readonly shown = new Set<vscode.StatusBarItem>();
   private timer: NodeJS.Timeout | null = null;
   private disposed = false;
-  /** Time of the last read per section (0 = never): the status bar schedule. */
-  private readonly lastReadAt = zeros();
-  /** Time of the last tooltip rebuild per section (0 = never). */
-  private readonly lastTooltipAt = zeros();
+  /** Monotonic time of the last read per section (NEVER before the first): the status bar schedule. */
+  private readonly lastReadAt = never();
+  /** Monotonic time of the last tooltip rebuild per section (NEVER before the first). */
+  private readonly lastTooltipAt = never();
   /** lastReadAt per section for which the refresh before the next read was already requested (PREFETCH_MS). */
-  private readonly prefetchedFor: Record<PrefetchSection, number> = { temp: -1, battery: -1 };
+  private readonly prefetchedFor: Record<PrefetchSection, number | undefined> = { temp: undefined, battery: undefined };
   /** Sequence number of the temperature reading in the current tooltip (Live rebuilds on change). */
   private tempTooltipSeq: number | undefined;
   /**
@@ -97,7 +100,8 @@ export class ResourceMonitor implements vscode.Disposable {
     private readonly provider: TelemetryPlatformProvider,
     private readonly diskProvider: DiskProvider,
     private readonly log: vscode.LogOutputChannel,
-    private config: MiraBarConfig
+    private config: MiraBarConfig,
+    private readonly clock: Clock = SYSTEM_CLOCK
   ) {
     this.isDarwin = provider.platformName === 'darwin';
     this.provider.setComponentSensors?.(config.componentSensors);
@@ -179,7 +183,7 @@ export class ResourceMonitor implements vscode.Disposable {
       this.settingsItem.show();
     }
     for (const section of TOOLTIP_SECTIONS) {
-      this.lastTooltipAt[section] = 0; // new items have no tooltip yet
+      this.lastTooltipAt[section] = NEVER; // new items have no tooltip yet
     }
     return created;
   }
@@ -280,7 +284,7 @@ export class ResourceMonitor implements vscode.Disposable {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    const now = Date.now();
+    const now = this.clock.now();
     for (const section of PREFETCH_SECTIONS) {
       const at = force ? null : this.prefetchAt(section);
       if (at !== null && now + SCHEDULE_SLACK_MS >= at) {
@@ -308,7 +312,10 @@ export class ResourceMonitor implements vscode.Disposable {
     this.schedule();
   }
 
-  /** Arms one timer at the earliest deadline among the visible sections (none when all are hidden). */
+  /**
+   * Arms one timer at the earliest deadline among the visible sections (none when all are hidden). A
+   * visible section never read (NEVER) is due at once.
+   */
   private schedule(): void {
     let next = Number.POSITIVE_INFINITY;
     for (const section of TOOLTIP_SECTIONS) {
@@ -322,10 +329,10 @@ export class ResourceMonitor implements vscode.Disposable {
         next = Math.min(next, at);
       }
     }
-    if (!Number.isFinite(next)) {
+    if (next === Number.POSITIVE_INFINITY) {
       return;
     }
-    this.timer = setTimeout(() => this.run(false), Math.max(0, next - Date.now()));
+    this.timer = setTimeout(() => this.run(false), Math.max(0, next - this.clock.now()));
     this.timer.unref();
   }
 
@@ -336,7 +343,7 @@ export class ResourceMonitor implements vscode.Disposable {
    */
   private tooltipDue(section: TooltipSection, now: number, force: boolean): boolean {
     const c = this.config;
-    if (force || this.lastTooltipAt[section] === 0 || c.tooltipMode === 'Live') {
+    if (force || this.lastTooltipAt[section] === NEVER || c.tooltipMode === 'Live') {
       return true;
     }
     if (!c.tooltipAutoRefresh) {
@@ -345,10 +352,12 @@ export class ResourceMonitor implements vscode.Disposable {
     return now - this.lastTooltipAt[section] >= c.tooltipMs[section] - c.statusBarMs[section] / 2;
   }
 
+  /** @param at - Monotonic time of the reading, shown as the wall-clock time it was taken. */
   private context(at: number, section: TooltipSection): RenderContext {
+    const wallAt = this.clock.wallNow() - (this.clock.now() - at);
     return {
       config: this.config,
-      updatedAt: formatClock(new Date(at), this.config.statusBarMs[section] < 1000),
+      updatedAt: formatClock(new Date(wallAt), this.config.statusBarMs[section] < 1000),
       topology: section === 'cpu' ? this.provider.getTopologyDescription?.() : undefined,
     };
   }
@@ -359,7 +368,7 @@ export class ResourceMonitor implements vscode.Disposable {
       return;
     }
     const interval = this.config.statusBarMs[section];
-    if (!force && this.lastReadAt[section] !== 0 && now - this.lastReadAt[section] + SCHEDULE_SLACK_MS < interval) {
+    if (!force && this.lastReadAt[section] !== NEVER && now - this.lastReadAt[section] + SCHEDULE_SLACK_MS < interval) {
       return;
     }
     this.lastReadAt[section] = now;
@@ -435,7 +444,7 @@ export class ResourceMonitor implements vscode.Disposable {
         if (disks.length === 0) {
           return this.hide('disk');
         }
-        const at = Date.now();
+        const at = this.clock.now();
         this.apply('disk', renderDisk(disks, this.context(at, 'disk'), rebuild), at);
       },
       () => {
