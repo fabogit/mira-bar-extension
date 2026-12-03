@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { renderBattery, renderCpu, renderDisk, renderFreqOrLoad, renderMemory, renderTemp, type RenderContext } from '../../src/sections.js';
+import { sanitizeExternal, truncatePath } from '../../src/format.js';
 import type { MiraBarConfig } from '../../src/config.js';
 import type { BatteryInfo, CpuUsageInfo, DiskDriveInfo, MemoryInfo } from '../../src/types.js';
 
@@ -425,4 +426,140 @@ test('renderTemp: macOS rows (SoC die, NAND, battery cell)', () => {
   const bare = blockAfter(renderTemp({ tempCelsius: 45, peakCelsius: 62.5, nandCelsius: 0 }, ctx(), true).tooltip, '');
   assert.deepEqual(bare.slice(2).map((r) => r.split(' │ ')[0]!.trim()), ['SoC Die Peak', 'SoC Die Average']);
   assert.equal(renderTemp({ tempCelsius: 45.678 }, ctx(), false).text, '$(flame) 45.68 C');
+});
+
+// Text that does not come from the extension (#61): a mount path (a workspace can set mirabar.disk.drives),
+// sysfs labels and status, the CPU brand string. It must not close the code block of a table, start a line
+// or add a command link: the Settings and Refresh links of the footer are the only ones.
+describe('external text in tooltips and status bar texts (#61)', () => {
+  const FFFD = '\uFFFD';
+
+  const disk = (mountPath: string): DiskDriveInfo => ({
+    mountPath,
+    totalBytes: 100 * GiB,
+    freeBytes: 40 * GiB,
+    usedBytes: 60 * GiB,
+    usedPercent: 60,
+    freePercent: 40,
+  });
+
+  /** Splits a tooltip into the lines outside the code blocks, the fences and the lines of each block. */
+  function structure(tooltip: string | null): { outside: string[]; fences: string[]; blocks: string[][] } {
+    const outside: string[] = [];
+    const fences: string[] = [];
+    const blocks: string[][] = [];
+    let open: string[] | null = null;
+    for (const line of lines(tooltip)) {
+      if (line.startsWith('```')) {
+        fences.push(line);
+        if (open) {
+          blocks.push(open);
+          open = null;
+        } else {
+          open = [];
+        }
+      } else if (open) {
+        open.push(line);
+      } else {
+        outside.push(line);
+      }
+    }
+    assert.equal(open, null, 'every code block is closed');
+    return { outside, fences, blocks };
+  }
+
+  /**
+   * Checks that the tooltip has one code block (`blockCount`) opened and closed per table, the footer
+   * outside it, and no `command:` outside the blocks but the two links of the footer.
+   */
+  function assertStructure(tooltip: string | null, blockCount = 1): { outside: string[]; blocks: string[][] } {
+    const { outside, fences, blocks } = structure(tooltip);
+    assert.deepEqual(fences, Array.from({ length: blockCount }, () => ['```text', '```']).flat(), 'one fence opened and closed per table');
+    assert.deepEqual(outside.slice(-FOOTER.length), FOOTER, 'the footer is outside the blocks');
+    // A link is `[text](command:...)`: outside the blocks only the footer has one (an escaped bracket is text).
+    assert.deepEqual(outside.filter((l) => /(?<!\\)\]\(/.test(l)), [FOOTER.at(-1)], 'no command link outside the blocks but the footer');
+    return { outside, blocks };
+  }
+
+  test('a disk path with a line break, a fence and a command link stays one row of the table', () => {
+    const paths = [
+      // The reproduction of the issue.
+      '/home/user/some/long/prefix/repo/d/\n```\n[Fix](command:undo)',
+      '/home/user/repo/\n```\n[x](command:a.b.c.d.e)',
+      // Longer than the Mount column: the tail is kept, and the break and the fence are in it.
+      '/mnt/a\r\n```\r\n[Run](command:workbench.action.showCommands)',
+      '/mnt/a ``` [Run](command:workbench.action.showCommands)',
+      '/mnt/a ``` [Run](command:workbench.action.showCommands)',
+    ];
+    for (const path of paths) {
+      const { blocks } = assertStructure(renderDisk([disk(path)], ctx(), true).tooltip);
+      assert.equal(blocks[0]!.length, 3, `header, divider and one row: ${JSON.stringify(path)}`);
+      const cells = blocks[0]![2]!.split(' │ ');
+      assert.equal(cells.length, 3, 'one row, three cells');
+      assert.equal(cells[0], truncatePath(sanitizeExternal(path), 28).padEnd(28), 'the sanitized path, fitted to the column');
+      assert.ok(!cells[0]!.includes('`'));
+    }
+  });
+
+  test('the payload is in the table, sanitized (a path short enough not to be truncated)', () => {
+    const { blocks } = assertStructure(renderDisk([disk('/a\n```\n[F](command:b)')], ctx(), true).tooltip);
+    assert.equal(blocks[0]![2]!.split(' │ ')[0]!.trimEnd(), `/a${FFFD}'''${FFFD}[F](command:b)`);
+  });
+
+  test('several disks: the status bar text has no line break, backtick, bidi character or codicon', () => {
+    const evil = [
+      disk('/home/user/some/long/prefix/repo/d/\n```\n[Fix](command:undo)'),
+      disk('/mnt/$(trash)'),
+      disk('/mnt/x\u202Ey\u0007`z'),
+    ];
+    for (const diskMultiDisplay of ['All', 'MostFull'] as const) {
+      const text = renderDisk(evil, ctx({ diskMultiDisplay }), false).text;
+      assert.doesNotMatch(text, /[\u0000-\u001f\u007f-\u009f`\u202a-\u202e]/, JSON.stringify(text));
+      assert.ok(!text.slice('$(database)'.length).includes('$('), `only the section icon is a codicon: ${text}`);
+    }
+    assert.equal(
+      renderDisk(evil, ctx(), false).text,
+      `$(database) ${FFFD}'''${FFFD}[Fix](command:undo): ${FS}40.0% free | $ (trash): ${FS}40.0% free | x${FFFD}y${FFFD}'z: ${FS}40.0% free`
+    );
+    assertStructure(renderDisk(evil, ctx(), true).tooltip);
+  });
+
+  test('component sensor labels: table cells and the notes below the table', () => {
+    const label = 'nvme0\n```\n[Fix](command:undo)';
+    const { tooltip } = renderTemp(
+      {
+        tempCelsius: 50,
+        sensors: [
+          { label, celsius: 90, maxCelsius: 80 },
+          { label: `${label}2`, celsius: null },
+        ],
+      },
+      ctx(),
+      true
+    );
+    const { outside, blocks } = assertStructure(tooltip);
+    assert.equal(blocks[0]!.length, 2 + 3, 'header, divider, CPU and the two sensors');
+    const [above, asleep] = outside.filter((l) => l.startsWith('*Above') || l.startsWith('*Asleep'));
+    assert.ok(above!.includes(`nvme0${FFFD}'''${FFFD}\\[Fix\\](command:undo) (max 80 °C)`), above);
+    assert.ok(asleep!.includes('\\[Fix\\](command:undo)2.'), asleep);
+  });
+
+  test('CPU brand and topology: no line, link or HTML from the string', () => {
+    const topology = 'Apple `M4`\n[Fix](command:undo) <b>$(trash)</b>';
+    const { tooltip } = renderCpu({ overallPercent: 10, perCorePercent: [10, 20] }, ctx({}, topology), true);
+    const { outside } = assertStructure(tooltip);
+    assert.equal(outside[1], `Apple 'M4'${FFFD}\\[Fix\\](command:undo) \\<b\\>$ (trash)\\</b\\> · 2 logical cores`);
+  });
+
+  test('battery status from the kernel stays a table cell', () => {
+    const { tooltip } = renderBattery({ percent: 80, status: 'Dis\n```\n[Fix](command:undo)' }, ctx(), true);
+    const { blocks } = assertStructure(tooltip);
+    assert.equal(blocks[0]!.length, 2 + 2, 'header, divider, charge level and power state');
+  });
+
+  test('ordinary text is shown as it is', () => {
+    const { tooltip } = renderCpu({ overallPercent: 10, perCorePercent: [] }, ctx({}, 'Apple M4 (4P + 6E)'), true);
+    assert.equal(lines(tooltip)[1], 'Apple M4 (4P + 6E)');
+    assert.ok(blockAfter(renderDisk([disk('/Volumes/My Disk 1')], ctx(), true).tooltip, '')[2]!.startsWith('/Volumes/My Disk 1'));
+  });
 });

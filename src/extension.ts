@@ -5,6 +5,7 @@ import { SettingsPanel } from './settings/panel.js';
 import { writeSetting } from './settings/schema.js';
 import { createPlatformProvider } from './platform/factory.js';
 import { DiskProvider } from './disk/disk_provider.js';
+import { COMMAND_IDS } from './commands.js';
 import { CPU_LAYOUTS, DISK_MULTI_DISPLAYS, LOAD_FORMATS, TOOLTIP_MODES } from './types.js';
 
 // Layout: config.ts reads and validates the settings; monitor.ts owns the widgets and their schedule
@@ -54,19 +55,19 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     // Also the click action of every metric widget.
-    vscode.commands.registerCommand('mirabar.refresh', () => current.refresh()),
+    vscode.commands.registerCommand(COMMAND_IDS.refresh, () => current.refresh()),
     // Settings panel (intervals, sections, order, units); also the click action of the gear widget.
-    vscode.commands.registerCommand('mirabar.openSettings', () => SettingsPanel.show(process.platform))
+    vscode.commands.registerCommand(COMMAND_IDS.openSettings, () => SettingsPanel.show(process.platform))
   );
-  registerToggle('mirabar.toggleTooltipMode', 'tooltip.mode', () => getConfig().tooltipMode,
+  registerToggle(COMMAND_IDS.toggleTooltipMode, 'tooltip.mode', () => getConfig().tooltipMode,
     (v) => otherOption(TOOLTIP_MODES, v), (v) => `Tooltip mode set to ${v}`);
-  registerToggle('mirabar.toggleTooltipAutoRefresh', 'tooltip.autoRefresh', () => getConfig().tooltipAutoRefresh,
+  registerToggle(COMMAND_IDS.toggleTooltipAutoRefresh, 'tooltip.autoRefresh', () => getConfig().tooltipAutoRefresh,
     (v) => !v, (v) => `Static tooltip auto-refresh ${v ? 'on' : 'off'}`);
-  registerToggle('mirabar.toggleCpuLayout', 'tooltip.cpuLayout', () => getConfig().cpuTooltipLayout,
+  registerToggle(COMMAND_IDS.toggleCpuLayout, 'tooltip.cpuLayout', () => getConfig().cpuTooltipLayout,
     (v) => otherOption(CPU_LAYOUTS, v), (v) => `CPU layout set to ${v}`);
-  registerToggle('mirabar.toggleLoadFormat', 'loadFormat', () => getConfig().loadFormat,
+  registerToggle(COMMAND_IDS.toggleLoadFormat, 'loadFormat', () => getConfig().loadFormat,
     (v) => otherOption(LOAD_FORMATS, v), (v) => `Load format set to ${v}`);
-  registerToggle('mirabar.toggleDiskMultiDisplay', 'disk.multiDisplay', () => getConfig().diskMultiDisplay,
+  registerToggle(COMMAND_IDS.toggleDiskMultiDisplay, 'disk.multiDisplay', () => getConfig().diskMultiDisplay,
     (v) => otherOption(DISK_MULTI_DISPLAYS, v), (v) => `Multi-disk display set to ${v}`);
 
   context.subscriptions.push(

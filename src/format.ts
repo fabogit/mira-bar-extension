@@ -344,3 +344,58 @@ export function renderDynamicAsciiTable(
 export function padNum(str: string, targetLength: number): string {
   return str.padStart(targetLength, '\u2007');
 }
+
+/** Replaces the controls and bidi characters removed by sanitizeExternal (U+FFFD): visible, same width. */
+const REPLACEMENT_CHAR = '\uFFFD';
+
+/** Replaces a backtick, which would close a code span or fence. */
+const BACKTICK_REPLACEMENT = "'";
+
+/**
+ * Characters replaced in external text: C0 and C1 controls (U+0000-001F and U+007F-009F, line breaks and tabs
+ * included), the Unicode line and paragraph separators (U+2028, U+2029), and the bidirectional marks and
+ * overrides (U+200E, U+200F, U+061C, U+202A-202E, U+2066-2069), which reorder the text shown ("Trojan Source").
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g;
+
+/**
+ * Makes text that does not come from the extension (a mount path, a sysfs label, a CPU brand string)
+ * safe to write inside a tooltip table (a code block) or a status bar text. The characters are replaced,
+ * not Markdown-escaped, because a backslash escape does not work inside a code fence:
+ * - controls (line breaks included), line and paragraph separators and bidi characters become U+FFFD,
+ *   so a value cannot end its line or table row, nor reorder the text around it;
+ * - a backtick becomes an apostrophe, so it cannot close the code block or open another one.
+ * The length is kept, so the replacement does not change the width of a table column.
+ *
+ * @param text - External text.
+ * @returns The text with those characters replaced.
+ */
+export function sanitizeExternal(text: string): string {
+  return text.replace(UNSAFE_CHARS, REPLACEMENT_CHAR).replaceAll('`', BACKTICK_REPLACEMENT);
+}
+
+/**
+ * sanitizeExternal for a status bar text, where `$(name)` is rendered as a codicon: `$(` becomes `$ (`
+ * (a plain space, not an invisible character, so the change stays visible and the text cannot pull an
+ * icon into the item).
+ *
+ * @param text - External text.
+ * @returns The text, safe in a status bar item.
+ */
+export function sanitizeStatusText(text: string): string {
+  return sanitizeExternal(text).replaceAll('$(', '$ (');
+}
+
+/**
+ * Makes external text safe in running Markdown (outside a code block, where backslash escapes work):
+ * sanitizeStatusText (tooltips are rendered with theme icons), then the characters that start a link, an
+ * autolink, an HTML tag, emphasis, strikethrough or a table cell are backslash-escaped (`\ [ ] < > * _ ~ |`),
+ * so the text shows as it is and cannot add a `[text](command:...)` link.
+ *
+ * @param text - External text.
+ * @returns The text, safe in a Markdown paragraph.
+ */
+export function sanitizeMarkdownText(text: string): string {
+  return sanitizeStatusText(text).replace(/[\\[\]<>*_~|]/g, '\\$&');
+}
