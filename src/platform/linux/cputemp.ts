@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import type { CpuTempInfo } from '../../types.js';
 import { exists, listDir, plausibleLimit, readInt, readText, SysfsAttribute } from './sysfs.js';
+import { monotonicNow, NEVER } from '../../clock.js';
 
 /** Interval between sensor scans while none was found (hwmon driver loaded after activation). */
 const REDISCOVERY_INTERVAL_MS = 60_000;
@@ -29,21 +30,21 @@ interface DiscoveredSensor {
  */
 export class CpuTempProvider {
   private sensor: DiscoveredSensor | null = null;
-  private lastDiscoveryAt = 0;
+  private lastDiscoveryAt = NEVER; // set by the scan in the constructor
   /** Cache of {@link cached}: the latest reading with its sequence number, and when it was read. */
   private last: CpuTempInfo | null = null;
-  private lastAt = 0;
+  private lastAt = NEVER;
   private seq = 0;
 
   /**
    * Initializes the provider and triggers initial sensor discovery.
    *
    * @param sysRoot - Root of the sysfs tree (tests pass a mocked tree).
-   * @param now - Clock (ms since epoch).
+   * @param now - Monotonic clock in ms (src/clock.ts).
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = monotonicNow,
   ) {
     this.discoverSensor();
   }
@@ -138,11 +139,11 @@ export class CpuTempProvider {
    * `sampleSeq`; a reading served from cache carries its age in `ageMs`.
    *
    * @param maxAgeMs - Maximum age of a cached reading (0: always read).
-   * @param now - Time of the request (ms since epoch), from this provider's clock by default.
+   * @param now - Time of the request (monotonic ms), from this provider's clock by default.
    * @returns A copy of the reading, or `null` if the latest read found no sensor or failed.
    */
   public cached(maxAgeMs: number, now = this.now()): CpuTempInfo | null {
-    if (this.lastAt === 0 || now - this.lastAt >= maxAgeMs) {
+    if (this.lastAt === NEVER || now - this.lastAt >= maxAgeMs) {
       const reading = this.sample();
       this.last = reading ? { ...reading, sampleSeq: ++this.seq } : null;
       this.lastAt = now;

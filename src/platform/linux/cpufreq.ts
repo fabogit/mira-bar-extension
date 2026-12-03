@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import type { CpuFreqInfo } from '../../types.js';
 import { attribute, closeDropped, listDir, realpath, type SysfsAttribute } from './sysfs.js';
+import { monotonicNow, NEVER } from '../../clock.js';
 
 /** Interval between core scans (only cores exposing cpufreq are read on each tick). */
 const REDISCOVERY_INTERVAL_MS = 60_000;
@@ -17,17 +18,17 @@ export class CpuFreqProvider {
   private policies: { coreIndexes: number[]; freq: SysfsAttribute }[] = [];
   private maxCoreIndex = -1;
   /** Last discovery time: cores are rescanned once a minute (hotplug; no cpufreq on VMs and containers). */
-  private lastDiscoveryAt = 0;
+  private lastDiscoveryAt = NEVER; // set by the scan in the constructor
 
   /**
    * Initializes the provider and performs initial core discovery.
    *
    * @param sysRoot - Root of the sysfs tree (tests pass a mocked tree).
-   * @param now - Clock (ms since epoch).
+   * @param now - Monotonic clock in ms (src/clock.ts).
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = monotonicNow,
   ) {
     this.discoverCores();
   }

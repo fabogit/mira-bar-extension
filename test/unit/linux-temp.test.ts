@@ -183,6 +183,11 @@ test('CPU reading cached for maxAgeMs, with its age and sequence', () => {
   clock += 600;
   const reread = cachedTemp.cached(1000)!;
   assert.deepEqual([reread.tempCelsius, reread.sampleSeq, reread.ageMs], [55, firstRead.sampleSeq! + 1, undefined]);
+  // A monotonic clock starts near 0 (performance.now(), #62): a reading taken at 0 is cached too.
+  const atZero = new CpuTempProvider(cachedRoot, () => 0);
+  const zeroRead = atZero.cached(1000)!;
+  write('class/hwmon/hwmon0', { temp1_input: 57000 }, cachedRoot);
+  assert.deepEqual([atZero.cached(1000)?.tempCelsius, atZero.cached(1000)?.sampleSeq], [55, zeroRead.sampleSeq], 'read at 0 served from cache');
   fs.rmSync(cachedRoot, { recursive: true, force: true });
 });
 

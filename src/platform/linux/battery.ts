@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import type { BatteryInfo } from '../../types.js';
 import { attribute, isSystemBattery, listDir, SysfsAttribute } from './sysfs.js';
+import { monotonicNow, NEVER } from '../../clock.js';
 
 /**
  * Internal descriptor of a battery's sysfs attributes (those found at discovery).
@@ -76,17 +77,17 @@ function plausibleMinutes(minutes: number): number | null {
  */
 export class BatteryProvider {
   private batteries: readonly BatteryFiles[] = [];
-  private lastDiscoveryAt = 0;
+  private lastDiscoveryAt = NEVER; // set by the scan in the constructor
 
   /**
    * Initializes the provider and checks for power supply hardware.
    *
    * @param sysRoot - Root of the sysfs tree (tests pass a mocked tree).
-   * @param now - Clock (ms since epoch).
+   * @param now - Monotonic clock in ms (src/clock.ts).
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = monotonicNow,
   ) {
     this.discoverBatteries();
   }

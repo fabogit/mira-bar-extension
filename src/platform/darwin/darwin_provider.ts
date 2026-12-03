@@ -8,6 +8,7 @@ import type {
 } from '../../types.js';
 import type { PlatformLogger, TelemetryPlatformProvider } from '../interface.js';
 import { describeError, loadDarwinNativeAddon, type DarwinNativeAddon } from './native_loader.js';
+import { monotonicNow } from '../../clock.js';
 
 interface CoreTicks {
   user: number;
@@ -69,12 +70,12 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
    * @param log - Where a native addon failure is reported (the MiraBar output channel).
    * @param addon - The native addon (default: the bundled one; a fake in tests, `null` for the fallback).
    *   If its first calls throw, the provider uses the Node.js fallback instead of failing activation.
-   * @param now - Clock (ms since epoch), for the battery re-probe.
+   * @param now - Monotonic clock in ms (src/clock.ts), for the battery re-probe.
    */
   constructor(
     log: PlatformLogger,
     addon: DarwinNativeAddon | null = loadDarwinNativeAddon(log),
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = monotonicNow,
   ) {
     let topology: CpuTopology | null = null;
     if (addon) {

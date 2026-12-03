@@ -1,12 +1,14 @@
 // ResourceMonitor schedule against a fake provider and mocked timers (setTimeout and Date): per-section
 // intervals, the second CPU read, Static and Live tooltips, hidden sections, error isolation, battery
 // availability, temperature and battery refreshed ahead, the age of a temperature reading, hung disk
-// samples and dispose. Reads are counted at exact times instead of measured as rates (#53).
+// samples and dispose; the wall clock set back or forward (#62). Reads are counted at exact times
+// instead of measured as rates (#53).
 //
 // Usage (any OS):  pnpm test (bundled with the vscode mock: monitor.ts creates the status bar items)
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import * as vscode from 'vscode';
+import type { Clock } from '../../src/clock.js';
 import { getConfig, type MiraBarConfig, type TooltipSection } from '../../src/config.js';
 import { ResourceMonitor } from '../../src/monitor.js';
 import type { DiskProvider } from '../../src/disk/disk_provider.js';
@@ -31,14 +33,35 @@ const errors: string[] = [];
 const log = { error: (m: string) => errors.push(m) } as unknown as vscode.LogOutputChannel;
 const monitors: ResourceMonitor[] = [];
 
+/**
+ * The clocks (#62). mock.timers fakes Date and setTimeout on one timeline, which tick() advances, and
+ * does not fake performance.now(). That timeline is the monotonic clock injected into the monitor
+ * (`monotonic`): the real setTimeout runs on a monotonic clock too. A wall-clock step (NTP, manual
+ * change, VM resumed) moves Date.now() alone (`stepWallClock`), not that timeline: mock.timers.setTime()
+ * would move both, and also hold back the timers already armed, so a test using it would verify nothing.
+ */
+let monotonic: () => number;
+let wallStep = 0;
+const clock: Clock = { now: () => monotonic(), wallNow: () => Date.now() };
+
+/** Sets the wall clock (Date.now()) forward or back by `ms`, as a system clock change would. */
+function stepWallClock(ms: number): void {
+  wallStep += ms;
+}
+
 beforeEach(() => {
   errors.length = 0;
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
+  const timeline = Date.now;
+  monotonic = () => timeline.call(Date);
+  wallStep = 0;
+  mock.method(Date, 'now', () => monotonic() + wallStep);
 });
 afterEach(() => {
   for (const monitor of monitors.splice(0)) {
     monitor.dispose();
   }
+  mock.restoreAll();
   mock.timers.reset();
 });
 
@@ -85,8 +108,8 @@ const memory = (n: number): MemoryInfo => ({
  * tooltip writes).
  */
 function fakeProvider(overrides: Partial<TelemetryPlatformProvider> = {}) {
-  const origin = Date.now();
-  const elapsed = (): number => Date.now() - origin;
+  const origin = monotonic();
+  const elapsed = (): number => monotonic() - origin;
   const reads: Record<ReadSection, number[]> = { cpu: [], freq: [], temp: [], mem: [], battery: [] };
   const read = (section: ReadSection): number => reads[section].push(elapsed());
   const provider: TelemetryPlatformProvider = {
@@ -147,7 +170,7 @@ function cfg(
 }
 
 function start(provider: TelemetryPlatformProvider, config: MiraBarConfig, disk = fakeDisk().disk): ResourceMonitor {
-  const monitor = new ResourceMonitor(provider, disk, log, config);
+  const monitor = new ResourceMonitor(provider, disk, log, config, clock);
   monitors.push(monitor);
   return monitor;
 }
@@ -398,4 +421,51 @@ test('dispose stops the schedule and drops a pending disk result; a new monitor 
   advance(1000);
   assert.equal(second.reads.cpu.length, 6, 'one schedule');
   assert.equal(first.reads.cpu.length, cpuReads, 'the disposed monitor stays idle');
+});
+
+test('wall clock set back one hour: reads go on at their interval (#62)', () => {
+  const { provider, reads } = fakeProvider();
+  start(provider, cfg(['cpu', 'mem'], { statusBarMs: { cpu: 1000, mem: 2000 } }));
+  advance(6000);
+  assert.deepEqual(reads.mem, times(0, 6000, 2000));
+  stepWallClock(-3_600_000);
+  advance(60_000);
+  assert.deepEqual(reads.mem, times(0, 66_000, 2000), 'memory every 2 s across the step');
+  assert.deepEqual(reads.cpu, [0, 500, ...times(1500, 66_000, 1000)], 'cpu every second across the step');
+});
+
+test('wall clock set forward one hour: no burst of reads (#62)', () => {
+  const { provider, reads } = fakeProvider();
+  start(provider, cfg(['mem'], { statusBarMs: { mem: 2000 } }));
+  advance(3000);
+  stepWallClock(3_600_000);
+  advance(7000);
+  assert.deepEqual(reads.mem, times(0, 10_000, 2000), 'one read per interval, none caught up');
+});
+
+test('the update time in the tooltips follows the wall clock (#62)', () => {
+  const { provider } = fakeProvider();
+  start(provider, cfg(['mem'], { tooltipMode: 'Live', statusBarMs: { mem: 1000 } }));
+  const mem = item('Memory');
+  advance(2000);
+  assert.match(mem.tooltip!.value, /\*Updated at 12:00:02\*/);
+  stepWallClock(-3_600_000);
+  advance(1000);
+  assert.match(mem.tooltip!.value, /\*Updated at 11:00:03\*/, 'set back one hour');
+  stepWallClock(7_200_000);
+  advance(1000);
+  assert.match(mem.tooltip!.value, /\*Updated at 13:00:04\*/, 'set forward two hours');
+});
+
+test('monotonic clock starting at 0, as performance.now() at process start: 0 is a time, not "never" (#62)', () => {
+  const timeline = monotonic;
+  monotonic = () => timeline() - T0;
+  const { provider, reads } = fakeProvider();
+  start(provider, cfg(['cpu', 'mem'], { tooltipMode: 'Static', tooltipAutoRefresh: true, statusBarMs: { cpu: 2000, mem: 2000 }, tooltipMs: { mem: 10_000 } }));
+  const mem = item('Memory');
+  const tooltips0 = mem.tooltipSetCount;
+  advance(4500);
+  assert.deepEqual(reads.cpu, [0, 500, 2500, 4500]);
+  assert.deepEqual(reads.mem, [0, 2000, 4000], 'read at 0, then not again at the CPU wake-up at 500');
+  assert.equal(mem.tooltipSetCount, tooltips0, 'tooltip built at 0, not rebuilt before its interval');
 });
