@@ -302,8 +302,9 @@ describe('CPU sensor after a driver reload (#64)', () => {
 
   test('thermal zone fallback reopened only while its type is the same', () => {
     // The canonical path of a thermal zone is still a number (/sys/devices/virtual/thermal/thermal_zone0),
-    // so the zone is checked by its type when reopened: another zone under the number fails the read,
-    // and after 3 failures the scan takes thermal_zone0 again with its own type and trip points.
+    // so the zone is checked by its type when reopened: another zone under the number fails the read.
+    // A thermal zone is a fallback, so the scan runs once a minute and takes the new zone with its own
+    // type and trip point.
     const zone = 'devices/virtual/thermal/thermal_zone0';
     const zoneFiles = (type: string, milliC: number, critMilliC: number) =>
       ({ type, temp: milliC, trip_point_0_type: 'critical', trip_point_0_temp: critMilliC });
@@ -314,9 +315,42 @@ describe('CPU sensor after a driver reload (#64)', () => {
     assert.deepEqual([p.sample()?.tempCelsius, p.sample()?.critCelsius], [48, 110]);
     write(zone, zoneFiles('iwlwifi_1', 30000, 120000), base);
     failRead(p);
+    assert.deepEqual([p.sample(), p.sample(), p.sample()], [null, null, null], 'another zone under the number: not read as this one');
     now += 60_000;
-    assert.deepEqual([p.sample(), p.sample()], [null, null], 'another zone under the number: not read as this one');
     assert.deepEqual([p.sample()?.tempCelsius, p.sample()?.critCelsius], [30, 120], 'found again by the scan, with its trip point');
+  });
+
+  test('fallback in use: the CPU driver back after a reload replaces it at the next scan', () => {
+    // Seen on the test laptop: k10temp unloaded, the scan after 3 failed reads finds only acpitz (a
+    // fallback, read without errors); k10temp back a few seconds later must replace it.
+    linkedHwmon(1, 'acpitz', 'devices/virtual/thermal/thermal_zone0', { temp1_input: 49800 });
+    linkedHwmon(7, 'k10temp', k10, { temp1_input: 60000, temp1_label: 'Tctl' });
+    const p = new CpuTempProvider(base, () => now);
+    assert.equal(reading(p), 'k10temp/Tctl 60');
+    unload(7, k10);
+    failRead(p);
+    now += 60_000;
+    assert.deepEqual([reading(p), reading(p), reading(p)], [null, null, 'acpitz/temp1_input 49.8'], 'third failure: fallback');
+    linkedHwmon(5, 'k10temp', k10, { temp1_input: 61000, temp1_label: 'Tctl' });
+    now += 59_999;
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8', 'no scan before 60 s');
+    now += 1;
+    assert.equal(reading(p), 'k10temp/Tctl 61', 'the CPU driver replaces the fallback');
+    now += 60_000;
+    assert.equal(reading(p), 'k10temp/Tctl 61');
+    p.dispose();
+  });
+
+  test('fallback at activation: a CPU driver loaded later replaces it (#45 gap)', () => {
+    linkedHwmon(1, 'acpitz', 'devices/virtual/thermal/thermal_zone0', { temp1_input: 49800 });
+    const p = new CpuTempProvider(base, () => now);
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8');
+    now += 60_000;
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8', 'scanned again: the same fallback kept');
+    linkedHwmon(4, 'coretemp', 'devices/platform/coretemp.0', { temp1_input: 55000, temp1_label: 'Package id 0' });
+    now += 60_000;
+    assert.equal(reading(p), 'coretemp/Package id 0 55');
+    p.dispose();
   });
 
   test('components: a number reused between two scans is not read under the old label', async () => {
