@@ -16,6 +16,9 @@ import {
   renderCoreList,
   renderDynamicAsciiTable,
   renderMonospaceTable,
+  sanitizeExternal,
+  sanitizeMarkdownText,
+  sanitizeStatusText,
   truncatePath,
 } from '../../src/format.js';
 
@@ -313,4 +316,60 @@ test('renderMonospaceTable: two fixed 23-character columns', () => {
     '```',
   ]);
   assert.deepEqual(renderMonospaceTable('L', 'R', [], []).length, 4, 'header and divider only');
+});
+
+describe('sanitizeExternal / sanitizeStatusText / sanitizeMarkdownText', () => {
+  const FFFD = '\uFFFD';
+  /** Every character the helper must replace: C0 and C1 controls, line separators, bidi marks and overrides. */
+  const unsafe = [
+    ...Array.from({ length: 0x20 }, (_, i) => i),
+    ...Array.from({ length: 0x21 }, (_, i) => 0x7f + i),
+    0x2028, 0x2029, 0x200e, 0x200f, 0x061c,
+    ...Array.from({ length: 5 }, (_, i) => 0x202a + i),
+    ...Array.from({ length: 4 }, (_, i) => 0x2066 + i),
+  ].map((code) => String.fromCodePoint(code));
+
+  test('replaces every control and bidi character, line breaks and tabs included', () => {
+    assert.equal(unsafe.length, 32 + 33 + 5 + 5 + 4);
+    for (const ch of unsafe) {
+      const code = `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+      assert.equal(sanitizeExternal(`a${ch}b`), `a${FFFD}b`, code);
+      assert.equal(sanitizeStatusText(`a${ch}b`), `a${FFFD}b`, code);
+    }
+    assert.equal(sanitizeExternal('a\nb\r\nc\td'), `a${FFFD}b${FFFD}${FFFD}c${FFFD}d`);
+  });
+
+  test('replaces backticks (a code fence cannot be closed), not escapes them', () => {
+    assert.equal(sanitizeExternal('a`b```c'), "a'b'''c");
+    assert.equal(sanitizeExternal('\n```\n'), `${FFFD}'''${FFFD}`);
+  });
+
+  test('keeps ordinary text, other Unicode and the length', () => {
+    for (const text of ['', '/', '/home/user/Progetti/città', 'D:\\Data', 'Intel(R) Core(TM) i7-1165G7 @ 2.80GHz', 'SSD nvme0', '日本語 — ° ∞', '💾']) {
+      assert.equal(sanitizeExternal(text), text);
+      assert.equal(sanitizeStatusText(text), text);
+    }
+    const hostile = 'x\u202Ey`\n\u0000z';
+    assert.equal(sanitizeExternal(hostile).length, hostile.length);
+  });
+
+  test('the status bar variant also breaks `$(`, so no codicon can be pulled in', () => {
+    assert.equal(sanitizeStatusText('$(trash)'), '$ (trash)');
+    assert.equal(sanitizeStatusText('a$(x)$(y)'), 'a$ (x)$ (y)');
+    assert.equal(sanitizeStatusText('$$(x)'), '$$ (x)');
+    assert.equal(sanitizeStatusText('$\n(x)'), `$${FFFD}(x)`, 'a break in between is replaced first');
+    assert.equal(sanitizeStatusText('cost $5 (approx)'), 'cost $5 (approx)', 'a lone $ or ( stays');
+    assert.equal(sanitizeExternal('$(trash)'), '$(trash)', 'inside a code block it is only text');
+    for (const text of ['$(a)', '$$(a)', '$$$(a)(', '$(', '`$(`']) {
+      assert.ok(!sanitizeStatusText(text).includes('$('), text);
+    }
+  });
+
+  test('running Markdown: link, HTML, emphasis and table characters are backslash-escaped', () => {
+    assert.equal(sanitizeMarkdownText('[Fix](command:undo)'), '\\[Fix\\](command:undo)');
+    assert.equal(sanitizeMarkdownText('<http://x> <b>'), '\\<http://x\\> \\<b\\>');
+    assert.equal(sanitizeMarkdownText('*a* _b_ ~c~ | \\'), '\\*a\\* \\_b\\_ \\~c\\~ \\| \\\\');
+    assert.equal(sanitizeMarkdownText('x\n`y` $(z)'), `x${FFFD}'y' $ (z)`, 'controls, backticks and $( as in the status bar variant');
+    assert.equal(sanitizeMarkdownText('Apple M4 (4P + 6E)'), 'Apple M4 (4P + 6E)');
+  });
 });

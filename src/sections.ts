@@ -13,6 +13,9 @@ import {
   renderCoreList,
   renderDynamicAsciiTable,
   renderMonospaceTable,
+  sanitizeExternal,
+  sanitizeMarkdownText,
+  sanitizeStatusText,
   UNIT_DIVISORS,
   type ColumnDef,
   type CoreLoad,
@@ -93,7 +96,7 @@ export function renderCpu(cpu: CpuUsageInfo, ctx: RenderContext, withTooltip: bo
   const lines = ['### CPU Utilization'];
   const context: string[] = [];
   if (ctx.topology) {
-    context.push(ctx.topology);
+    context.push(sanitizeMarkdownText(ctx.topology)); // CPU brand string: not ours, running Markdown
   }
   if (coreCount > 0) {
     context.push(`${coreCount} logical cores`);
@@ -258,15 +261,17 @@ export function renderTemp(temp: CpuTempInfo, ctx: RenderContext, withTooltip: b
     rows.push(row('CPU Package', temp.tempCelsius, temp.critCelsius ?? DEFAULT_TEMP_LIMIT_C));
     for (const s of temp.sensors ?? []) {
       const limit = s.critCelsius ?? s.maxCelsius;
+      const label = sanitizeExternal(s.label); // sysfs: not ours (table cell)
+      const listed = sanitizeMarkdownText(s.label); // the same in the running text below the table
       if (s.celsius === null) {
         // Not read so as not to wake the device: no value rather than an old one shown as current.
-        rows.push([s.label, '', 'asleep', limit !== undefined ? `${Math.round(limit)} °C` : '—']);
-        asleep.push(s.label);
+        rows.push([label, '', 'asleep', limit !== undefined ? `${Math.round(limit)} °C` : '—']);
+        asleep.push(listed);
         continue;
       }
-      rows.push(row(s.label, s.celsius, limit));
+      rows.push(row(label, s.celsius, limit));
       if (s.maxCelsius !== undefined && s.celsius >= s.maxCelsius) {
-        aboveMax.push(`${s.label} (max ${Math.round(s.maxCelsius)} °C)`);
+        aboveMax.push(`${listed} (max ${Math.round(s.maxCelsius)} °C)`);
       }
     }
   }
@@ -377,7 +382,7 @@ export function renderBattery(bat: BatteryInfo, ctx: RenderContext, withTooltip:
   } else {
     timeStr = bat.status === 'Full' ? 'Fully charged' : 'AC Connected';
   }
-  rows.push(['Power State', bat.status, timeStr]);
+  rows.push(['Power State', sanitizeExternal(bat.status), timeStr]); // sysfs / native: not ours
 
   if (bat.cycleCount !== undefined && bat.cycleCount >= 0) {
     rows.push(['Cycle Count', `${bat.cycleCount} cycles`, '']); // no platform reports a condition: none shown
@@ -386,14 +391,14 @@ export function renderBattery(bat: BatteryInfo, ctx: RenderContext, withTooltip:
   return { text, tooltip };
 }
 
-/** Last path segment of a mount point, for compact multi-disk texts. */
+/** Last path segment of a mount point, for compact multi-disk texts (sanitized: a path can come from a workspace). */
 function shortDiskName(mountPath: string): string {
   if (mountPath === '/' || mountPath === '') {
     return '/';
   }
   const clean = mountPath.endsWith('/') ? mountPath.slice(0, -1) : mountPath;
   const parts = clean.split(/[/\\]/).filter(Boolean);
-  return parts[parts.length - 1] ?? mountPath;
+  return sanitizeStatusText(parts[parts.length - 1] ?? mountPath);
 }
 
 /** Disk space of one or more mount points (non-empty list). */
@@ -429,7 +434,7 @@ export function renderDisk(disks: DiskDriveInfo[], ctx: RenderContext, withToolt
     { header: 'Used Space', align: 'left' },
     { header: 'Available Space', align: 'left' },
   ];
-  const rows = disks.map((d) => [d.mountPath, barCell(d.usedPercent), `${formatBytes(d.freeBytes)} of ${formatBytes(d.totalBytes)}`]);
+  const rows = disks.map((d) => [sanitizeExternal(d.mountPath), barCell(d.usedPercent), `${formatBytes(d.freeBytes)} of ${formatBytes(d.totalBytes)}`]);
   const tooltip = ['### Storage Utilization', '', ...renderDynamicAsciiTable(cols, rows), ...tooltipFooter(ctx.updatedAt)].join('\n');
   return { text, tooltip };
 }

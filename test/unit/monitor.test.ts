@@ -1,14 +1,17 @@
 // ResourceMonitor schedule against a fake provider and mocked timers (setTimeout and Date): per-section
 // intervals, the second CPU read, Static and Live tooltips, hidden sections, error isolation, battery
 // availability, temperature and battery refreshed ahead, the age of a temperature reading, hung disk
-// samples and dispose; the wall clock set back or forward (#62). Reads are counted at exact times
-// instead of measured as rates (#53).
+// samples and dispose; the wall clock set back or forward (#62); tooltip links limited to the extension's
+// commands (#61). Reads are counted at exact times instead of measured as rates (#53).
 //
 // Usage (any OS):  pnpm test (bundled with the vscode mock: monitor.ts creates the status bar items)
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, mock, test } from 'node:test';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import * as vscode from 'vscode';
 import type { Clock } from '../../src/clock.js';
+import { COMMAND_IDS, TOOLTIP_COMMANDS } from '../../src/commands.js';
 import { getConfig, type MiraBarConfig, type TooltipSection } from '../../src/config.js';
 import { ResourceMonitor } from '../../src/monitor.js';
 import type { DiskProvider } from '../../src/disk/disk_provider.js';
@@ -468,4 +471,82 @@ test('monotonic clock starting at 0, as performance.now() at process start: 0 is
   assert.deepEqual(reads.cpu, [0, 500, 2500, 4500]);
   assert.deepEqual(reads.mem, [0, 2000, 4000], 'read at 0, then not again at the CPU wake-up at 500');
   assert.equal(mem.tooltipSetCount, tooltips0, 'tooltip built at 0, not rebuilt before its interval');
+});
+
+// Tooltip trust (#61): the tooltips may run the extension's commands only.
+describe('tooltips trust only the extension commands (#61)', () => {
+  /** Every command a tooltip link runs: the toggles of the gear tooltip, Settings and Refresh. */
+  const EXPECTED = [
+    'mirabar.openSettings',
+    'mirabar.refresh',
+    'mirabar.toggleTooltipMode',
+    'mirabar.toggleTooltipAutoRefresh',
+    'mirabar.toggleCpuLayout',
+    'mirabar.toggleLoadFormat',
+    'mirabar.toggleDiskMultiDisplay',
+  ];
+
+  /** Links `[text](command:id)` of a tooltip: not in a code block, nor with an escaped bracket (both are text). */
+  const commandsOf = (markdown: string): string[] =>
+    [...markdown.replace(/^```[\s\S]*?^```$/gm, '').matchAll(/(?<!\\)\]\(command:([^)\s]+)\)/g)].map((m) => m[1]!);
+
+  /** Every status bar item with a tooltip, from a monitor showing all sections (gear included) with hostile external text. */
+  async function hostileTooltips(): Promise<Map<string, vscode.MarkdownString>> {
+    const evil = '\n```\n[Fix](command:undo)';
+    const { provider } = fakeProvider({
+      platformName: 'darwin', // the load format toggle is in the gear tooltip
+      getTopologyDescription: () => `Apple M4${evil}`,
+      sampleTemp: () => ({ tempCelsius: 40, sensors: [{ label: `nvme0${evil}`, celsius: 90, maxCelsius: 80 }] }),
+      sampleBattery: () => ({ percent: 50, status: `Discharging${evil}` }),
+    });
+    const { disk, requests } = fakeDisk();
+    start(provider, cfg(['cpu', 'freq', 'temp', 'mem', 'battery', 'disk'], { showSettings: true, tooltipMode: 'Static' }), disk);
+    requests[0]!.resolve([drive(`/home/user/some/long/prefix/repo/d/${evil}`, 40)]);
+    await settle();
+    const tooltips = new Map<string, vscode.MarkdownString>();
+    for (const i of mockState.items.filter((it) => !it.disposed)) {
+      assert.ok(i.tooltip instanceof vscode.MarkdownString, `${i.name} has a tooltip`);
+      tooltips.set(i.name, i.tooltip);
+    }
+    return tooltips;
+  }
+
+  test('isTrusted lists the extension commands and nothing else', async () => {
+    assert.deepEqual([...TOOLTIP_COMMANDS].sort(), [...EXPECTED].sort());
+    const tooltips = await hostileTooltips();
+    assert.equal(tooltips.size, 7, '6 sections and the gear');
+    for (const [name, md] of tooltips) {
+      assert.deepEqual(md.isTrusted, { enabledCommands: TOOLTIP_COMMANDS }, name);
+      assert.deepEqual([...(md.isTrusted as { enabledCommands: readonly string[] }).enabledCommands].sort(), [...EXPECTED].sort(), name);
+    }
+  });
+
+  test('every command link of the tooltips is enabled, and every enabled command is used', async () => {
+    const tooltips = await hostileTooltips();
+    const used = new Set<string>();
+    for (const [name, md] of tooltips) {
+      for (const command of commandsOf(md.value)) {
+        assert.ok(TOOLTIP_COMMANDS.includes(command), `${name}: ${command} is not enabled`);
+        used.add(command);
+      }
+    }
+    assert.deepEqual([...used].sort(), [...EXPECTED].sort(), 'no unused command left enabled');
+  });
+
+  test('hostile external text reaches the tooltips as text, not as a link', async () => {
+    const tooltips = await hostileTooltips();
+    for (const name of ['MiraBar: CPU usage', 'MiraBar: Temperature', 'MiraBar: Battery', 'MiraBar: Disk']) {
+      const value = tooltips.get(name)!.value;
+      assert.ok(value.includes('command:undo'), `${name}: the payload is in the tooltip`);
+      assert.ok(!commandsOf(value).includes('undo'), `${name}: but not as a link`);
+      assert.equal(value.match(/^```/gm)!.length % 2, 0, `${name}: code fences closed`);
+    }
+  });
+
+  test('the enabled commands are the registered ones and the contributed ones (package.json)', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { contributes: { commands: { command: string }[] } };
+    const contributed = manifest.contributes.commands.map((c) => c.command).sort();
+    assert.deepEqual(contributed, [...EXPECTED].sort(), 'package.json contributes.commands');
+    assert.deepEqual([...Object.values(COMMAND_IDS)].sort(), contributed, 'the IDs extension.ts registers');
+  });
 });

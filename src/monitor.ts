@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { NEVER, SYSTEM_CLOCK, type Clock } from './clock.js';
 import { otherOption, readStoredIntervals, TOOLTIP_SECTIONS, type MiraBarConfig, type TooltipSection } from './config.js';
+import { TOOLTIP_COMMANDS } from './commands.js';
 import { formatClock, formatDuration, renderDynamicAsciiTable } from './format.js';
 import {
   renderBattery,
@@ -456,9 +457,13 @@ export class ResourceMonitor implements vscode.Disposable {
   }
 }
 
+/**
+ * Tooltip Markdown whose `command:` links may run the extension's own commands only (not
+ * `isTrusted = true`: a link that got into the text from outside would run any command of VS Code).
+ */
 function trustedMarkdown(value: string): vscode.MarkdownString {
   const md = new vscode.MarkdownString(value, true);
-  md.isTrusted = true;
+  md.isTrusted = { enabledCommands: TOOLTIP_COMMANDS };
   return md;
 }
 
