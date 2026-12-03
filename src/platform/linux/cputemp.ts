@@ -1,16 +1,29 @@
 import * as path from 'node:path';
 import type { CpuTempInfo } from '../../types.js';
-import { exists, listDir, plausibleLimit, readInt, readText, SysfsAttribute } from './sysfs.js';
+import { exists, listDir, plausibleLimit, readInt, readText, realpath, SysfsAttribute } from './sysfs.js';
 import { monotonicNow, NEVER } from '../../clock.js';
 
-/** Interval between sensor scans while none was found (hwmon driver loaded after activation). */
+/**
+ * Interval between sensor scans while none is in use (hwmon driver loaded after activation, or the
+ * sensor dropped after failed reads).
+ */
 const REDISCOVERY_INTERVAL_MS = 60_000;
+
+/**
+ * Failed reads in a row after which the sensor is dropped and searched again (#64): its driver was
+ * reloaded (the hwmon number changes) or the device is gone. A single failure can be a transient
+ * error of the driver, so the sensor is kept for a few reads.
+ */
+const MAX_FAILED_READS = 3;
 
 /**
  * Internal metadata descriptor for an identified hardware thermal sensor.
  */
 interface DiscoveredSensor {
-  /** The temperature input file (e.g. `.../temp1_input`), in m°C. */
+  /**
+   * The temperature input file in m°C, by its canonical path (`/sys/devices/.../hwmon/hwmon5/temp1_input`),
+   * with an identity check of the hwmon `name` or the thermal zone `type` when it is opened (#64).
+   */
   readonly input: SysfsAttribute;
   /** Driver or subsystem identifier (e.g. `k10temp`, `coretemp`, `acpi`). */
   readonly sensorName: string;
@@ -26,10 +39,19 @@ interface DiscoveredSensor {
  * Implements a heuristic discovery mechanism that checks `/sys/class/hwmon`
  * with prioritized support for AMD Zen/Ryzen architectures (`k10temp`, `zenpower`)
  * and Intel platforms (`coretemp`), with fallback to generic ACPI thermal zones.
- * While no sensor is found, the scan is repeated at most once a minute.
+ * While no sensor is in use, the scan is repeated at most once a minute.
+ *
+ * The sensor is opened by its device's canonical path, not `/sys/class/hwmon/hwmonN` (#64): a driver
+ * reload gives the device a new hwmon number and the old number can go to another device (a DIMM
+ * sensor), which a reopen by the class path would read as the CPU. The canonical path disappears with
+ * the device instead, and a thermal zone, whose canonical path is still a number
+ * (`/sys/devices/virtual/thermal/thermal_zone0`), is checked by its `type` when reopened. After
+ * MAX_FAILED_READS failed reads in a row the sensor is dropped and searched again.
  */
 export class CpuTempProvider {
   private sensor: DiscoveredSensor | null = null;
+  /** Failed reads in a row of {@link sensor}. */
+  private failedReads = 0;
   private lastDiscoveryAt = NEVER; // set by the scan in the constructor
   /** Cache of {@link cached}: the latest reading with its sequence number, and when it was read. */
   private last: CpuTempInfo | null = null;
@@ -54,6 +76,7 @@ export class CpuTempProvider {
    */
   private discoverSensor(): void {
     this.lastDiscoveryAt = this.now();
+    this.failedReads = 0;
     const hwmonBase = path.join(this.sysRoot, 'class', 'hwmon');
 
     let amdSensor: DiscoveredSensor | null = null;
@@ -61,9 +84,9 @@ export class CpuTempProvider {
     let genericHwmonSensor: DiscoveredSensor | null = null;
 
     for (const dir of listDir(hwmonBase)) {
-      const dirPath = path.join(hwmonBase, dir);
-      const name = readText(path.join(dirPath, 'name'))?.toLowerCase();
-      if (name === undefined) {
+      const dirPath = realpath(path.join(hwmonBase, dir));
+      const name = dirPath === null ? undefined : readText(path.join(dirPath, 'name'))?.toLowerCase();
+      if (dirPath === null || name === undefined) {
         continue;
       }
 
@@ -88,11 +111,11 @@ export class CpuTempProvider {
     }
 
     // Fallback: /sys/class/thermal/thermal_zone0/temp
-    const zoneDir = path.join(this.sysRoot, 'class', 'thermal', 'thermal_zone0');
-    const thermalZonePath = path.join(zoneDir, 'temp');
-    if (exists(thermalZonePath)) {
+    const zoneDir = realpath(path.join(this.sysRoot, 'class', 'thermal', 'thermal_zone0'));
+    const thermalZonePath = zoneDir === null ? null : path.join(zoneDir, 'temp');
+    if (zoneDir !== null && thermalZonePath !== null && exists(thermalZonePath)) {
       this.sensor = {
-        input: new SysfsAttribute(thermalZonePath),
+        input: new SysfsAttribute(thermalZonePath, sameText(path.join(zoneDir, 'type'))),
         sensorName: 'acpi',
         sensorLabel: 'thermal_zone0',
         critCelsius: criticalTripPoint(zoneDir),
@@ -107,22 +130,43 @@ export class CpuTempProvider {
   }
 
   /**
+   * Reads the sensor, rescanning first when none is in use and the last scan is at least
+   * REDISCOVERY_INTERVAL_MS old.
+   *
+   * @returns The value in m°C, or `null` without a sensor or when the read failed (unreadable, not a
+   *   number, or not above 0: a CPU die is never at or below 0 °C, and the drivers report a failing
+   *   sensor as 0 or a negative error code, so these count as failed reads too).
+   */
+  private readSensor(): number | null {
+    if (!this.sensor && this.now() - this.lastDiscoveryAt >= REDISCOVERY_INTERVAL_MS) {
+      this.discoverSensor(); // a driver loaded since the last scan, or the sensor dropped below
+    }
+    if (!this.sensor) {
+      return null;
+    }
+    const milliC = this.sensor.input.readInt();
+    if (!isNaN(milliC) && milliC > 0) {
+      this.failedReads = 0;
+      return milliC;
+    }
+    if (++this.failedReads >= MAX_FAILED_READS) {
+      this.dispose(); // searched again by the next read, at most once a minute
+    }
+    return null;
+  }
+
+  /**
    * Reads and parses the current temperature from the discovered sensor file.
    *
    * @returns Temperature metrics including value in °C, sensor name, and label, or `null` if reading fails.
    */
   public sample(): CpuTempInfo | null {
-    if (!this.sensor) {
-      if (this.now() - this.lastDiscoveryAt >= REDISCOVERY_INTERVAL_MS) {
-        this.discoverSensor(); // picks up a driver loaded since the last scan
-      }
-      if (!this.sensor) {
-        return null;
-      }
+    const hadSensor = this.sensor !== null;
+    let milliC = this.readSensor();
+    if (hadSensor && !this.sensor) {
+      milliC = this.readSensor(); // dropped by this read: search again now if the last scan allows it
     }
-
-    const milliC = this.sensor.input.readInt();
-    if (isNaN(milliC) || milliC <= 0) {
+    if (milliC === null || !this.sensor) {
       return null;
     }
 
@@ -159,10 +203,16 @@ export class CpuTempProvider {
   }
 }
 
+/** An identity check: the file still reads as it did now (hwmon `name`, thermal zone `type`). */
+function sameText(file: string): () => boolean {
+  const expected = readText(file);
+  return () => readText(file) === expected;
+}
+
 /**
  * Evaluates a single hwmon directory to find the most appropriate temperature input file.
  *
- * @param dirPath - Path to the `hwmon*` directory.
+ * @param dirPath - Canonical path of the `hwmon*` directory (under `/sys/devices`).
  * @param sensorName - Cleaned name string from `name` file.
  * @returns Discovered sensor metadata or `null` if no valid input files exist.
  */
@@ -180,7 +230,7 @@ function findTempInHwmon(dirPath: string, sensorName: string): DiscoveredSensor 
   const rawLabel = readText(path.join(dirPath, targetFile.replace('_input', '_label')));
 
   return {
-    input: new SysfsAttribute(path.join(dirPath, targetFile)),
+    input: new SysfsAttribute(path.join(dirPath, targetFile), sameText(path.join(dirPath, 'name'))),
     sensorName,
     sensorLabel: rawLabel || targetFile,
     critCelsius: readLimit(path.join(dirPath, targetFile.replace('_input', '_crit')))

@@ -221,12 +221,15 @@ export class ComponentTempProvider {
       } else if (WIFI_HWMON_NAME.test(name) || (device !== null && device.includes(`${path.sep}ieee80211${path.sep}`))) {
         kind = 'wifi';
       }
-      if (!kind) {
+      // Read by the canonical path (/sys/devices/...), which disappears with the device: between two
+      // scans a hwmon number reused by another driver is not read under this sensor's label (#64).
+      const realDir = kind ? await realpathAsync(dirPath) : null;
+      if (!kind || realDir === null) {
         continue;
       }
       await add(
-        { kind, id: device !== null ? path.basename(device) : dir, inputPath: path.join(dirPath, 'temp1_input'), divisor: 1000, limitsDir: dirPath },
-        device ?? (await realpathAsync(dirPath)),
+        { kind, id: device !== null ? path.basename(device) : dir, inputPath: path.join(realDir, 'temp1_input'), divisor: 1000, limitsDir: realDir },
+        device ?? realDir,
       );
     }
 
@@ -238,7 +241,11 @@ export class ComponentTempProvider {
       }
       // Same rule as the other sensors: an ACPI battery has no runtime PM in its chain (always read), a
       // fuel gauge on I2C/SMBus (sbs-battery, bq27xxx) sits behind a controller that can be suspended.
-      await add({ kind: 'battery', id: dir, inputPath: path.join(dirPath, 'temp'), divisor: 10, limitsDir: null }, await realpathAsync(dirPath));
+      const realDir = await realpathAsync(dirPath);
+      if (realDir === null) {
+        continue; // gone since the listing
+      }
+      await add({ kind: 'battery', id: dir, inputPath: path.join(realDir, 'temp'), divisor: 10, limitsDir: null }, realDir);
     }
 
     const order = Object.keys(KINDS) as ComponentKind[];

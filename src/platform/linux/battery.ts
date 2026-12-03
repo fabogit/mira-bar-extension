@@ -1,12 +1,14 @@
 import * as path from 'node:path';
 import type { BatteryInfo } from '../../types.js';
-import { attribute, isSystemBattery, listDir, SysfsAttribute } from './sysfs.js';
+import { attribute, closeDropped, exists, isSystemBattery, listDir, realpath, SysfsAttribute } from './sysfs.js';
 import { monotonicNow, NEVER } from '../../clock.js';
 
 /**
  * Internal descriptor of a battery's sysfs attributes (those found at discovery).
  */
 interface BatteryFiles {
+  /** Canonical path of the battery (`/sys/devices/.../power_supply/BAT0`): its identity across scans. */
+  readonly dir: string;
   /** Integer percentage capacity (`capacity`). */
   readonly capacity: SysfsAttribute;
   /** String charging state (`status`), if present. */
@@ -29,7 +31,10 @@ interface BatteryFiles {
   readonly timeToFull?: SysfsAttribute;
 }
 
-/** Interval between battery scans while none was found (battery inserted or driver loaded after activation). */
+/**
+ * Interval between battery scans: a battery inserted, a second one added, one removed, or the driver
+ * loaded after activation (#64).
+ */
 const REDISCOVERY_INTERVAL_MS = 60_000;
 
 /** Estimates above this are discarded: the rate is too low to mean anything (e.g. right after unplugging). */
@@ -70,7 +75,9 @@ function plausibleMinutes(minutes: number): number | null {
  *   up a battery inserted or a driver loaded after activation.
  * - On laptops with multiple batteries, it calculates weighted capacity using
  *   energy or charge nodes to prevent asymmetric battery calculation errors.
- * - Which files exist is decided once at discovery; samples only read them.
+ * - Which files exist is decided at discovery; samples only read them. Discovery runs again once a
+ *   minute (#64): with the same batteries, identified by their canonical path, their open files are
+ *   kept; when the set changes, the list is rebuilt and the files of the batteries gone are closed.
  *
  * Time remaining, in order: the driver's `time_to_empty_now` / `time_to_full_now` (single battery),
  * else remaining energy over `power_now` or remaining charge over `current_now` (summed over batteries).
@@ -93,44 +100,57 @@ export class BatteryProvider {
   }
 
   /**
-   * Indicates whether at least one battery device is present on this host. While none was found,
-   * checking rescans at most once a minute (the monitor checks before each battery read).
+   * Indicates whether at least one battery device is present on this host. Checking rescans at most
+   * once a minute (the monitor checks before each battery read).
    */
   public get isAvailable(): boolean {
-    if (this.batteries.length === 0 && this.now() - this.lastDiscoveryAt >= REDISCOVERY_INTERVAL_MS) {
+    if (this.now() - this.lastDiscoveryAt >= REDISCOVERY_INTERVAL_MS) {
       this.discoverBatteries();
     }
     return this.batteries.length > 0;
   }
 
   /**
-   * Discovers battery nodes under `/sys/class/power_supply/`.
+   * Discovers battery nodes under `/sys/class/power_supply/`. The same set of batteries as before keeps
+   * the current list and its open files; another set gets a new list, which keeps the attributes of
+   * the batteries still present (same file, same descriptor) and closes those of the batteries gone.
    */
   private discoverBatteries(): void {
     this.lastDiscoveryAt = this.now();
     const basePath = path.join(this.sysRoot, 'class', 'power_supply');
-    const found: BatteryFiles[] = [];
-
+    const dirs: string[] = [];
     for (const entry of listDir(basePath)) {
-      const batDir = path.join(basePath, entry);
-      if (!isSystemBattery(batDir)) {
-        continue;
+      const batDir = realpath(path.join(basePath, entry));
+      // A battery without `capacity` is not read (checked with a stat, as by attribute()).
+      if (batDir !== null && isSystemBattery(batDir) && exists(path.join(batDir, 'capacity'))) {
+        dirs.push(batDir);
       }
-      const capacity = attribute(batDir, 'capacity');
+    }
+    if (dirs.join('\0') === this.batteries.map((bat) => bat.dir).join('\0')) {
+      return; // same batteries, in the same order
+    }
+
+    const previous = this.batteries.flatMap(attributesOf);
+    const reuse = new Map(previous.map((attr) => [attr.file, attr]));
+    const found: BatteryFiles[] = [];
+    for (const batDir of dirs) {
+      const capacity = attribute(batDir, 'capacity', reuse);
       if (!capacity) {
-        continue;
+        continue; // removed since the stat above
       }
       found.push({
+        dir: batDir,
         capacity,
-        status: attribute(batDir, 'status'),
-        ...(energyFiles(batDir, 'energy', 'power_now', 'mWh') ?? energyFiles(batDir, 'charge', 'current_now', 'mAh')),
-        cycleCount: attribute(batDir, 'cycle_count'),
-        timeToEmpty: attribute(batDir, 'time_to_empty_now'),
-        timeToFull: attribute(batDir, 'time_to_full_now'),
+        status: attribute(batDir, 'status', reuse),
+        ...(energyFiles(batDir, 'energy', 'power_now', 'mWh', reuse) ?? energyFiles(batDir, 'charge', 'current_now', 'mAh', reuse)),
+        cycleCount: attribute(batDir, 'cycle_count', reuse),
+        timeToEmpty: attribute(batDir, 'time_to_empty_now', reuse),
+        timeToFull: attribute(batDir, 'time_to_full_now', reuse),
       });
     }
 
     this.batteries = found;
+    closeDropped(previous, found.flatMap(attributesOf));
   }
 
   /**
@@ -146,12 +166,8 @@ export class BatteryProvider {
 
   /** Closes the open battery files. */
   public dispose(): void {
-    for (const bat of this.batteries) {
-      for (const attr of Object.values(bat)) {
-        if (attr instanceof SysfsAttribute) {
-          attr.close();
-        }
-      }
+    for (const attr of this.batteries.flatMap(attributesOf)) {
+      attr.close();
     }
     this.batteries = [];
   }
@@ -319,11 +335,17 @@ function energyFiles(
   prefix: 'energy' | 'charge',
   rate: 'power_now' | 'current_now',
   unit: 'mWh' | 'mAh',
+  reuse: ReadonlyMap<string, SysfsAttribute>,
 ): Pick<BatteryFiles, 'energyNow' | 'energyFull' | 'energyDesign' | 'unit' | 'rate'> | undefined {
-  const energyNow = attribute(dir, `${prefix}_now`);
-  const energyFull = attribute(dir, `${prefix}_full`);
+  const energyNow = attribute(dir, `${prefix}_now`, reuse);
+  const energyFull = attribute(dir, `${prefix}_full`, reuse);
   if (!energyNow || !energyFull) {
     return undefined;
   }
-  return { energyNow, energyFull, unit, energyDesign: attribute(dir, `${prefix}_full_design`), rate: attribute(dir, rate) };
+  return { energyNow, energyFull, unit, energyDesign: attribute(dir, `${prefix}_full_design`, reuse), rate: attribute(dir, rate, reuse) };
+}
+
+/** The attributes of a battery. */
+function attributesOf(bat: BatteryFiles): SysfsAttribute[] {
+  return Object.values(bat).filter((value): value is SysfsAttribute => value instanceof SysfsAttribute);
 }

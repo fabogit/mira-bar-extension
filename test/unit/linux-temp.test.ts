@@ -1,15 +1,16 @@
 // Linux temperature sensors against a mocked sysfs tree: CPU limits (#4), NVMe (#33), RAM (#34),
 // Wi-Fi (#35), battery (#36), labels, invalid values, rescan (components and CPU, #45), the CPU cache,
-// and the tooltip rows (ADR-0016).
+// the CPU sensor after failed reads and reused hwmon numbers (#64), and the tooltip rows (ADR-0016).
 //
 // Usage (any OS):  pnpm test
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, test } from 'node:test';
 import { ComponentTempProvider } from '../../src/platform/linux/components.js';
 import { CpuTempProvider } from '../../src/platform/linux/cputemp.js';
+import type { SysfsAttribute } from '../../src/platform/linux/sysfs.js';
 import { renderTemp } from '../../src/sections.js';
 import type { MiraBarConfig } from '../../src/config.js';
 
@@ -44,10 +45,14 @@ for (const method of ['readFile', 'readdir'] as const) {
     },
   });
 }
-/** Sensor files (input and limits) opened since the last call, relative to `base`. */
+/**
+ * Sensor files (input and limits) opened since the last call, relative to `base`. They are opened by
+ * their canonical path (#64), so relative to the canonical `base` (the temporary directory can be
+ * behind a link, as /var on macOS).
+ */
 function sensorReads(base: string): string[] {
   const files = opened.splice(0).filter((f) => /\/(temp1_input|temp1_max|temp1_crit|temp)$/.test(f));
-  return files.map((f) => path.relative(base, f));
+  return files.map((f) => path.relative(fs.realpathSync(base), f));
 }
 
 describe('laptop tree: CPU, NVMe, RAM, Wi-Fi, battery', () => {
@@ -192,6 +197,150 @@ test('CPU reading cached for maxAgeMs, with its age and sequence', () => {
 });
 
 /**
+ * The CPU sensor when its driver is reloaded (#64), on a tree laid out as sysfs: each hwmon directory
+ * under its device (`devices/.../hwmon/hwmonN`), `class/hwmon/hwmonN` a link to it.
+ *
+ * On sysfs, a descriptor of a removed hwmon device fails its read (ENODEV, seen on the test laptop) and
+ * SysfsAttribute reopens the file by path. On tmpfs a deleted file stays readable through an open
+ * descriptor, so these tests close the provider's descriptor (`failRead`), as the failed read does: the
+ * next read reopens by path, which is the step that used to find another device under a reused number.
+ */
+describe('CPU sensor after a driver reload (#64)', () => {
+  const k10 = 'devices/pci0000:00/0000:00:18.3';
+  let base: string;
+  let now: number;
+
+  /** hwmon<n> of `device` (replacing a previous link of that number); returns its directory. */
+  const linkedHwmon = (n: number, name: string, device: string, files: Record<string, string | number>): string => {
+    const dir = path.join(device, 'hwmon', `hwmon${n}`);
+    write(dir, { name, ...files }, base);
+    const link = path.join(base, 'class/hwmon', `hwmon${n}`);
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.rmSync(link, { force: true });
+    fs.symlinkSync(path.join(base, dir), link);
+    return dir;
+  };
+  /** Removes hwmon<n> of `device` and its link, as unloading its driver does. */
+  const unload = (n: number, device: string): void => {
+    fs.rmSync(path.join(base, 'class/hwmon', `hwmon${n}`), { force: true });
+    fs.rmSync(path.join(base, device, 'hwmon', `hwmon${n}`), { recursive: true, force: true });
+  };
+  /** Closes the sensor's descriptor, as a read failing on a removed device does (see above). */
+  const failRead = (p: CpuTempProvider): void =>
+    (p as unknown as { sensor: { input: SysfsAttribute } | null }).sensor?.input.close();
+  const reading = (p: CpuTempProvider): string | null => {
+    const r = p.sample();
+    return r ? `${r.sensorName}/${r.sensorLabel} ${r.tempCelsius}` : null;
+  };
+
+  beforeEach(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'mirabar-sysfs-'));
+    now = 4_000_000;
+  });
+  afterEach(() => fs.rmSync(base, { recursive: true, force: true }));
+
+  test('reads failing, driver back under another number: found again after 3 failed reads', () => {
+    // The audit's case 1: k10temp as hwmon3, its reads fail and the driver is back as hwmon7. Before #64
+    // every read returned null until the window was reloaded.
+    linkedHwmon(3, 'k10temp', k10, { temp1_input: 60000, temp1_label: 'Tctl' });
+    const p = new CpuTempProvider(base, () => now);
+    assert.equal(reading(p), 'k10temp/Tctl 60');
+    unload(3, k10);
+    failRead(p);
+    const readings: Array<string | null> = [];
+    for (let i = 0; i < 10; i++) {
+      now += 20_000;
+      if (i === 3) {
+        linkedHwmon(7, 'k10temp', k10, { temp1_input: 61000, temp1_label: 'Tctl' }); // back after the drop
+      }
+      readings.push(reading(p));
+    }
+    assert.deepEqual(readings, [
+      null, null, null, // 3 failed reads: dropped, rescan (60 s since the last) finds nothing yet
+      null, null, // driver back, but the last scan is less than 60 s old
+      'k10temp/Tctl 61', 'k10temp/Tctl 61', 'k10temp/Tctl 61', 'k10temp/Tctl 61', 'k10temp/Tctl 61',
+    ]);
+    p.dispose();
+  });
+
+  test('number reused by another device: its temperature is never shown as the CPU', () => {
+    // The audit's case 2, seen on the test laptop with a DDR5 sensor: hwmon3 (k10temp, 60 °C) goes
+    // away, the number is taken by another device (a DIMM sensor, 33 °C), k10temp is now hwmon4.
+    // Before #64 the reopen by /sys/class/hwmon/hwmon3 read 33 °C labelled k10temp/Tctl.
+    linkedHwmon(3, 'k10temp', k10, { temp1_input: 60000, temp1_label: 'Tctl' });
+    const p = new CpuTempProvider(base, () => now);
+    assert.equal(reading(p), 'k10temp/Tctl 60');
+    unload(3, k10);
+    linkedHwmon(3, 'spd5118', 'devices/pci0000:00/0000:00:14.0/i2c-21/21-0050', { temp1_input: 33000 });
+    linkedHwmon(4, 'k10temp', k10, { temp1_input: 60000, temp1_label: 'Tctl' });
+    failRead(p);
+    const readings: Array<string | null> = [];
+    for (let i = 0; i < 10; i++) {
+      now += 60_000;
+      readings.push(reading(p));
+    }
+    assert.ok(readings.every((r) => r === null || r === 'k10temp/Tctl 60'), `never 33 °C: ${readings.join(', ')}`);
+    assert.deepEqual(readings.slice(2), Array(8).fill('k10temp/Tctl 60'), 'k10temp found as hwmon4 at the third read');
+  });
+
+  test('a reading of 0 or below counts as a failed read', () => {
+    linkedHwmon(3, 'k10temp', k10, { temp1_input: 60000 });
+    const p = new CpuTempProvider(base, () => now);
+    assert.equal(reading(p), 'k10temp/temp1_input 60');
+    write(path.join(k10, 'hwmon/hwmon3'), { temp1_input: 0 }, base);
+    now += 60_000;
+    assert.deepEqual([reading(p), reading(p)], [null, null]);
+    write(path.join(k10, 'hwmon/hwmon3'), { temp1_input: 59000 }, base);
+    assert.equal(reading(p), 'k10temp/temp1_input 59', 'a good read resets the count');
+    write(path.join(k10, 'hwmon/hwmon3'), { temp1_input: -61 }, base);
+    assert.deepEqual([reading(p), reading(p)], [null, null], 'two failures: the sensor is kept');
+    unload(3, k10);
+    linkedHwmon(5, 'k10temp', k10, { temp1_input: 58000 });
+    failRead(p);
+    assert.equal(reading(p), 'k10temp/temp1_input 58', 'third failure: dropped and found again (last scan > 60 s ago)');
+  });
+
+  test('thermal zone fallback reopened only while its type is the same', () => {
+    // The canonical path of a thermal zone is still a number (/sys/devices/virtual/thermal/thermal_zone0),
+    // so the zone is checked by its type when reopened: another zone under the number fails the read,
+    // and after 3 failures the scan takes thermal_zone0 again with its own type and trip points.
+    const zone = 'devices/virtual/thermal/thermal_zone0';
+    const zoneFiles = (type: string, milliC: number, critMilliC: number) =>
+      ({ type, temp: milliC, trip_point_0_type: 'critical', trip_point_0_temp: critMilliC });
+    write(zone, zoneFiles('acpitz', 48000, 110000), base);
+    fs.mkdirSync(path.join(base, 'class/thermal'), { recursive: true });
+    fs.symlinkSync(path.join(base, zone), path.join(base, 'class/thermal/thermal_zone0'));
+    const p = new CpuTempProvider(base, () => now);
+    assert.deepEqual([p.sample()?.tempCelsius, p.sample()?.critCelsius], [48, 110]);
+    write(zone, zoneFiles('iwlwifi_1', 30000, 120000), base);
+    failRead(p);
+    now += 60_000;
+    assert.deepEqual([p.sample(), p.sample()], [null, null], 'another zone under the number: not read as this one');
+    assert.deepEqual([p.sample()?.tempCelsius, p.sample()?.critCelsius], [30, 120], 'found again by the scan, with its trip point');
+  });
+
+  test('components: a number reused between two scans is not read under the old label', async () => {
+    // Components are read by path at each pass and rescanned once a minute; between two scans the
+    // number of an unloaded driver can go to another device. They are read by canonical path, which
+    // disappears with the device (on tmpfs too: no descriptor is kept open between passes).
+    const nvme = 'devices/pci0000:00/0000:00:02.4/0000:02:00.0/nvme/nvme0';
+    linkedHwmon(0, 'nvme', nvme, { temp1_input: 35850 });
+    const c = new ComponentTempProvider(base, () => now);
+    c.setMode('always');
+    await c.refresh();
+    assert.deepEqual(c.latest()!.sensors.map((s) => [s.label, s.celsius]), [['NVMe SSD', 35.85]]);
+    unload(0, nvme);
+    linkedHwmon(0, 'mt7921_phy0', 'devices/pci0000:00/0000:00:02.2/0000:01:00.0', { temp1_input: 52000 });
+    now += 30_000; // before the next scan
+    await c.refresh();
+    assert.deepEqual(c.latest()!.sensors, [], 'the SSD row gone until the rescan, not 52 °C as NVMe SSD');
+    now += 30_000;
+    await c.refresh();
+    assert.deepEqual(c.latest()!.sensors.map((s) => [s.label, s.celsius]), [['Wi-Fi', 52]], 'rescan: the new device under its own label');
+  });
+});
+
+/**
  * mirabar.temperature.componentSensors: 'awake' skips runtime-suspended devices (and reads them again
  * once active), 'always' reads them, 'off' neither scans nor reads. Layout of the test laptop: NVMe
  * behind a PCI function and its PCIe port, a DDR5 module on the SMBus controller, an ACPI battery.
@@ -240,7 +389,7 @@ describe('mirabar.temperature.componentSensors', () => {
     await p.refresh();
     const asleep = p.latest()!.sensors[0]!;
     assert.deepEqual([asleep.label, asleep.celsius, asleep.maxCelsius, asleep.critCelsius], ['NVMe SSD', null, 74.85, 79.85]);
-    assert.deepEqual(sensorReads(base), ['class/hwmon/hwmon1/temp1_input', 'class/power_supply/BAT0/temp']);
+    assert.deepEqual(sensorReads(base), ['class/hwmon/hwmon1/temp1_input', 'devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0/temp'], 'by canonical path');
     const tooltip = renderTemp({ tempCelsius: 50, sensorName: 'k10temp', sensorLabel: 'Tctl', sensors: p.latest()!.sensors }, { config, updatedAt: '12:00:00' }, true).tooltip!;
     assert.match(tooltip.split('\n').find((l) => l.startsWith('NVMe SSD '))!, /│\s+asleep │\s+80 °C$/);
     assert.match(tooltip, /\*Asleep \(runtime-suspended\), not read so as not to wake it: NVMe SSD\.\*/);
