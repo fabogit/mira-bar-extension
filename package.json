@@ -6,9 +6,10 @@
   "publisher": "fabogit",
   "engines": {
     "vscode": "^1.105.0",
-    "node": ">=20.0.0"
+    "node": ">=24"
   },
   "license": "MIT",
+  "packageManager": "pnpm@11.29.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/fabogit/mira-bar-extension.git"
@@ -353,7 +354,10 @@
     "vscode:prepublish": "node esbuild.js --production",
     "build": "node esbuild.js --production",
     "watch": "node esbuild.js --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json",
+    "typecheck": "tsc --noEmit -p test/tsconfig.json",
+    "lint": "biome lint --error-on-warnings",
+    "format": "biome format --write",
+    "format:check": "biome format",
     "compile:native": "bash native/darwin/compile.sh",
     "test": "node test/harness/run-ts.mjs test/unit",
     "test:host": "node test/harness/run-ts.mjs --test-concurrency=1 test/host",
@@ -366,6 +370,7 @@
     "package:linux-x64": "vsce package --target linux-x64 --no-dependencies"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^22.0.0",
     "@types/vscode": "~1.105.0",
     "@vscode/vsce": "^3.9.0",

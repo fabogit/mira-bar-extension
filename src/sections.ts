@@ -36,7 +36,7 @@ export interface RenderContext {
   /** Time of the reading shown, already formatted (e.g. '16:15:27' or '16:15:27.4'). */
   updatedAt: string;
   /** Platform topology description (e.g. 'Apple M4 (4P + 6E)'), if any. */
-  topology?: string;
+  topology?: string | undefined;
 }
 
 /** Full section names, as in the settings panel ('freq' is system load on macOS, frequency on Linux). */
@@ -55,12 +55,7 @@ export const SECTION_LABELS: Record<TooltipSection, (isDarwin: boolean) => strin
  * @param updatedAt - Formatted time of the reading.
  */
 export function tooltipFooter(updatedAt: string): string[] {
-  return [
-    '---',
-    `*Updated at ${updatedAt}*`,
-    '',
-    '[$(gear) Settings](command:mirabar.openSettings) · [$(refresh) Refresh](command:mirabar.refresh)',
-  ];
+  return ['---', `*Updated at ${updatedAt}*`, '', '[$(gear) Settings](command:mirabar.openSettings) · [$(refresh) Refresh](command:mirabar.refresh)'];
 }
 
 /** Limit of the CPU row when the kernel exposes no trip point, and bar scale of sensors without limits. */
@@ -108,24 +103,35 @@ export function renderCpu(cpu: CpuUsageInfo, ctx: RenderContext, withTooltip: bo
 
   // Summary table in the same style as the other sections: overall load, then per cluster.
   const summaryRows: string[][] = [['Overall', barCell(cpu.overallPercent)]];
-  const hasCoreTypes = Boolean(cpu.coreTypes && cpu.coreTypes.length === coreCount);
-  if (hasCoreTypes) {
-    for (const [type, label] of [['P', 'Performance'], ['E', 'Efficiency']] as const) {
-      const values = cpu.perCorePercent.filter((_, idx) => cpu.coreTypes![idx] === type);
+  const coreTypes = cpu.coreTypes?.length === coreCount ? cpu.coreTypes : undefined;
+  if (coreTypes) {
+    for (const [type, label] of [
+      ['P', 'Performance'],
+      ['E', 'Efficiency'],
+    ] as const) {
+      const values = cpu.perCorePercent.filter((_, idx) => coreTypes[idx] === type);
       if (values.length > 0) {
         summaryRows.push([label, barCell(values.reduce((a, b) => a + b, 0) / values.length)]);
       }
     }
   }
-  lines.push(...renderDynamicAsciiTable([{ header: 'Cluster', align: 'left' }, { header: 'Load', align: 'left' }], summaryRows));
+  lines.push(
+    ...renderDynamicAsciiTable(
+      [
+        { header: 'Cluster', align: 'left' },
+        { header: 'Load', align: 'left' },
+      ],
+      summaryRows
+    )
+  );
   lines.push('');
 
   const isTable = ctx.config.cpuTooltipLayout === 'Table';
-  if (hasCoreTypes) {
+  if (coreTypes) {
     const pCores: CoreLoad[] = [];
     const eCores: CoreLoad[] = [];
     cpu.perCorePercent.forEach((pct, idx) => {
-      if (cpu.coreTypes![idx] === 'P') {
+      if (coreTypes[idx] === 'P') {
         pCores.push({ label: `P${idx}`, pct });
       } else {
         eCores.push({ label: `E${idx}`, pct });
@@ -161,8 +167,7 @@ export function renderFreqOrLoad(info: FreqOrLoadInfo, ctx: RenderContext, withT
     // No core count (the os.cpus() fallback can be empty): 0% rather than NaN.
     const pct = (v: number): number => (load.totalCores > 0 ? Math.min(100, Math.max(0, (v / load.totalCores) * 100)) : 0);
     const pct1 = pct(load.load1);
-    const text =
-      config.loadFormat === 'Percent' ? `$(dashboard) ${padNum(pct1.toFixed(1), 5)}% L` : `$(dashboard) ${padNum(load.load1.toFixed(2), 4)} L`;
+    const text = config.loadFormat === 'Percent' ? `$(dashboard) ${padNum(pct1.toFixed(1), 5)}% L` : `$(dashboard) ${padNum(load.load1.toFixed(2), 4)} L`;
     if (!withTooltip) {
       return { text, tooltip: null };
     }
@@ -247,10 +252,7 @@ export function renderTemp(temp: CpuTempInfo, ctx: RenderContext, withTooltip: b
   const aboveMax: string[] = [];
   const asleep: string[] = [];
   if (temp.peakCelsius !== undefined) {
-    rows.push(
-      row('SoC Die Peak', temp.peakCelsius, DARWIN_SOC_DIE_LIMIT_C),
-      row('SoC Die Average', temp.tempCelsius, DARWIN_SOC_DIE_LIMIT_C)
-    );
+    rows.push(row('SoC Die Peak', temp.peakCelsius, DARWIN_SOC_DIE_LIMIT_C), row('SoC Die Average', temp.tempCelsius, DARWIN_SOC_DIE_LIMIT_C));
     if (temp.nandCelsius !== undefined && temp.nandCelsius > 0) {
       rows.push(row('NAND Flash SSD', temp.nandCelsius, DARWIN_NAND_LIMIT_C));
     }
@@ -361,14 +363,12 @@ export function renderBattery(bat: BatteryInfo, ctx: RenderContext, withTooltip:
   ];
   const rows: string[][] = [];
   const unit = bat.capacityUnit ?? 'mAh';
-  const chargeDetail =
-    bat.currentCapacity && bat.maxCapacity ? `${bat.currentCapacity} / ${bat.maxCapacity} ${unit}` : `${bat.percent.toFixed(1)}%`;
+  const chargeDetail = bat.currentCapacity && bat.maxCapacity ? `${bat.currentCapacity} / ${bat.maxCapacity} ${unit}` : `${bat.percent.toFixed(1)}%`;
   rows.push(['Charge Level', barCell(bat.percent), chargeDetail]);
 
   if (bat.healthPercent !== undefined && bat.healthPercent > 0) {
     const healthCapacity = bat.nominalCapacity ?? bat.maxCapacity;
-    const healthDetail =
-      bat.designCapacity && healthCapacity ? `${healthCapacity} / ${bat.designCapacity} ${unit}` : `${bat.healthPercent.toFixed(1)}%`;
+    const healthDetail = bat.designCapacity && healthCapacity ? `${healthCapacity} / ${bat.designCapacity} ${unit}` : `${bat.healthPercent.toFixed(1)}%`;
     // Nominal full-charge capacity vs design capacity. macOS "Maximum Capacity" uses an internal
     // calculation that is not exposed to apps, so the label says what this is.
     rows.push(['Nominal vs Design', barCell(bat.healthPercent), healthDetail]);
@@ -417,8 +417,9 @@ export function renderDisk(disks: DiskDriveInfo[], ctx: RenderContext, withToolt
     }
   };
   let display: string;
-  if (disks.length === 1) {
-    display = metric(disks[0]!);
+  const [only] = disks;
+  if (only !== undefined && disks.length === 1) {
+    display = metric(only);
   } else if (config.diskMultiDisplay === 'MostFull') {
     const worst = disks.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
     display = `${shortDiskName(worst.mountPath)}: ${metric(worst)}`;

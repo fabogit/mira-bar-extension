@@ -291,16 +291,16 @@ export class ResourceMonitor implements vscode.Disposable {
       if (at !== null && now + SCHEDULE_SLACK_MS >= at) {
         this.prefetchedFor[section] = this.lastReadAt[section];
         if (section === 'temp') {
-          this.provider.requestTempRefresh!();
+          this.provider.requestTempRefresh?.();
         } else {
-          this.provider.requestBatteryRefresh!();
+          this.provider.requestBatteryRefresh?.();
         }
       }
     }
     for (const section of TOOLTIP_SECTIONS) {
       try {
         this.processSection(section, now, force);
-        this.lastErrors[section] = undefined;
+        delete this.lastErrors[section];
       } catch (err) {
         // Keep the previous display; log each distinct error once in a row.
         const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
@@ -379,17 +379,28 @@ export class ResourceMonitor implements vscode.Disposable {
     switch (section) {
       case 'cpu': {
         const cpu = this.provider.sampleCpu();
-        return cpu ? this.apply(section, renderCpu(cpu, ctx, withTooltip), now) : this.hide(section);
+        if (cpu) {
+          this.apply(section, renderCpu(cpu, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'freq': {
         const info = this.provider.sampleFreqOrLoad();
-        return info ? this.apply(section, renderFreqOrLoad(info, ctx, withTooltip), now) : this.hide(section);
+        if (info) {
+          this.apply(section, renderFreqOrLoad(info, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'temp': {
         // Accept the reading requested ahead of this read; without one, request a pass for the next read.
         const temp = this.provider.sampleTemp(interval / 2);
         if (!temp) {
-          return this.hide(section);
+          this.hide(section);
+          break;
         }
         if (this.config.tooltipMode === 'Live' && !force && temp.sampleSeq !== undefined && temp.sampleSeq === this.tempTooltipSeq) {
           withTooltip = false; // same reading as the current tooltip
@@ -399,18 +410,30 @@ export class ResourceMonitor implements vscode.Disposable {
         }
         // The tooltip shows when the sensors were read, which can precede this read (cached reading).
         const tempCtx = temp.ageMs ? this.context(now - temp.ageMs, section) : ctx;
-        return this.apply(section, renderTemp(temp, tempCtx, withTooltip), now);
+        this.apply(section, renderTemp(temp, tempCtx, withTooltip), now);
+        break;
       }
       case 'mem': {
         const mem = this.provider.sampleMemory();
-        return mem ? this.apply(section, renderMemory(mem, ctx, withTooltip), now) : this.hide(section);
+        if (mem) {
+          this.apply(section, renderMemory(mem, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'battery': {
         const battery = this.provider.sampleBattery();
-        return battery ? this.apply(section, renderBattery(battery, ctx, withTooltip), now) : this.hide(section);
+        if (battery) {
+          this.apply(section, renderBattery(battery, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'disk':
-        return this.readDisk(withTooltip);
+        this.readDisk(withTooltip);
+        break;
     }
   }
 
@@ -432,28 +455,31 @@ export class ResourceMonitor implements vscode.Disposable {
     const settled = (): void => {
       this.diskInFlight--;
     };
-    this.diskProvider.sample(drives, defaultPath).finally(settled).then(
-      (disks) => {
-        if (this.disposed || this.diskPending?.seq !== seq) {
-          return; // disposed, or superseded by a request for other paths
-        }
-        const rebuild = this.diskPending.withTooltip;
-        this.diskPending = null;
-        if (!this.config.showDisk) {
-          return;
-        }
-        if (disks.length === 0) {
-          return this.hide('disk');
-        }
-        const at = this.clock.now();
-        this.apply('disk', renderDisk(disks, this.context(at, 'disk'), rebuild), at);
-      },
-      () => {
-        if (this.diskPending?.seq === seq) {
+    this.diskProvider
+      .sample(drives, defaultPath)
+      .finally(settled)
+      .then(
+        (disks) => {
+          if (this.disposed || this.diskPending?.seq !== seq) {
+            return; // disposed, or superseded by a request for other paths
+          }
+          const rebuild = this.diskPending.withTooltip;
           this.diskPending = null;
+          if (!this.config.showDisk) {
+            return;
+          }
+          if (disks.length === 0) {
+            return this.hide('disk');
+          }
+          const at = this.clock.now();
+          this.apply('disk', renderDisk(disks, this.context(at, 'disk'), rebuild), at);
+        },
+        () => {
+          if (this.diskPending?.seq === seq) {
+            this.diskPending = null;
+          }
         }
-      }
-    );
+      );
   }
 }
 
@@ -498,37 +524,36 @@ export function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): 
     }
     return config.tooltipAutoRefresh ? formatDuration(config.tooltipMs[section]) : 'on click';
   };
-  const sectionRows = config.order.map((section) => [
-    SECTION_LABELS[section](isDarwin),
-    shown[section] ? 'yes' : 'no',
-    barCell(section),
-    tooltipCell(section),
-  ]);
+  const sectionRows = config.order.map((section) => [SECTION_LABELS[section](isDarwin), shown[section] ? 'yes' : 'no', barCell(section), tooltipCell(section)]);
   const notes: string[] = [];
   if (raised) {
     notes.push('\\* raised to its measured minimum ([details](command:mirabar.openSettings))');
   }
 
   // Options: a Markdown table, because the toggles are command links (not possible in a code block).
-  const option = (name: string, current: string, action: string, command: string): string =>
-    `| ${name} | ${current} | [${action}](command:${command}) |`;
+  const option = (name: string, current: string, action: string, command: string): string => `| ${name} | ${current} | [${action}](command:${command}) |`;
   const options = [
     '| Option | Current | |',
     '| :--- | :--- | :--- |',
     option('Tooltip mode', mode, `switch to ${otherOption(TOOLTIP_MODES, mode)}`, 'mirabar.toggleTooltipMode'),
   ];
   if (mode === 'Static') {
-    options.push(option('Auto-refresh', config.tooltipAutoRefresh ? 'on' : 'off',
-      `turn ${config.tooltipAutoRefresh ? 'off' : 'on'}`, 'mirabar.toggleTooltipAutoRefresh'));
+    options.push(
+      option('Auto-refresh', config.tooltipAutoRefresh ? 'on' : 'off', `turn ${config.tooltipAutoRefresh ? 'off' : 'on'}`, 'mirabar.toggleTooltipAutoRefresh')
+    );
   }
-  options.push(option('CPU cores', config.cpuTooltipLayout,
-    `switch to ${otherOption(CPU_LAYOUTS, config.cpuTooltipLayout)}`, 'mirabar.toggleCpuLayout'));
+  options.push(option('CPU cores', config.cpuTooltipLayout, `switch to ${otherOption(CPU_LAYOUTS, config.cpuTooltipLayout)}`, 'mirabar.toggleCpuLayout'));
   if (isDarwin) {
-    options.push(option('System load', config.loadFormat,
-      `switch to ${otherOption(LOAD_FORMATS, config.loadFormat)}`, 'mirabar.toggleLoadFormat'));
+    options.push(option('System load', config.loadFormat, `switch to ${otherOption(LOAD_FORMATS, config.loadFormat)}`, 'mirabar.toggleLoadFormat'));
   }
-  options.push(option('Several disks', DISK_MULTI_DISPLAY_NAMES[config.diskMultiDisplay],
-    `switch to ${DISK_MULTI_DISPLAY_NAMES[otherOption(DISK_MULTI_DISPLAYS, config.diskMultiDisplay)]}`, 'mirabar.toggleDiskMultiDisplay'));
+  options.push(
+    option(
+      'Several disks',
+      DISK_MULTI_DISPLAY_NAMES[config.diskMultiDisplay],
+      `switch to ${DISK_MULTI_DISPLAY_NAMES[otherOption(DISK_MULTI_DISPLAYS, config.diskMultiDisplay)]}`,
+      'mirabar.toggleDiskMultiDisplay'
+    )
+  );
 
   return [
     '### MiraBar Settings',

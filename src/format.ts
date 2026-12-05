@@ -171,12 +171,7 @@ export function renderCoreList(cores: CoreLoad[]): string[] {
  * @param rightCores - List of cores for the right column.
  * @returns Formatted Markdown code block lines.
  */
-export function renderMonospaceTable(
-  leftTitle: string,
-  rightTitle: string,
-  leftCores: CoreLoad[],
-  rightCores: CoreLoad[]
-): string[] {
+export function renderMonospaceTable(leftTitle: string, rightTitle: string, leftCores: CoreLoad[], rightCores: CoreLoad[]): string[] {
   const colWidth = 23;
   const maxRows = Math.max(leftCores.length, rightCores.length);
   const lines: string[] = ['```text'];
@@ -236,12 +231,12 @@ export function truncatePath(path: string, maxLength: number): string {
   }
 
   if (result.length > 0) {
-    return '...' + result;
+    return `...${result}`;
   }
 
   // If even the leaf directory with .../ exceeds maxLength, truncate inside leaf but keep .../
-  const lastPart = parts[parts.length - 1]!;
-  const prefix = '...' + sep;
+  const lastPart = parts[parts.length - 1] ?? '';
+  const prefix = `...${sep}`;
   if (maxLength > prefix.length) {
     return prefix + lastPart.slice(-(maxLength - prefix.length));
   }
@@ -275,7 +270,7 @@ function fitCell(val: string, width: number, asPath = false): string {
   if (asPath) {
     return truncatePath(val, width);
   }
-  return width >= ELLIPSIS.length ?val.slice(0, width - ELLIPSIS.length) + ELLIPSIS : val.slice(0, width);
+  return width >= ELLIPSIS.length ? val.slice(0, width - ELLIPSIS.length) + ELLIPSIS : val.slice(0, width);
 }
 
 /**
@@ -286,10 +281,7 @@ function fitCell(val: string, width: number, asPath = false): string {
  * @param rows - 2D array of string cell values.
  * @returns Formatted Markdown code block lines.
  */
-export function renderDynamicAsciiTable(
-  columns: ColumnDef[],
-  rows: string[][]
-): string[] {
+export function renderDynamicAsciiTable(columns: ColumnDef[], rows: string[][]): string[] {
   // 1. Calculate optimal width for each column
   const colWidths = columns.map((col, cIdx) => {
     let maxLen = col.header.length;
@@ -312,9 +304,9 @@ export function renderDynamicAsciiTable(
 
   // Fits a value into its column (a header too, when maxWidth is below its length) and aligns it.
   const cell = (val: string, idx: number, asPath?: boolean): string => {
-    const w = colWidths[idx]!;
+    const w = colWidths[idx] ?? 0;
     const fitted = fitCell(val, w, asPath);
-    return columns[idx]!.align === 'right' ? fitted.padStart(w, ' ') : fitted.padEnd(w, ' ');
+    return columns[idx]?.align === 'right' ? fitted.padStart(w, ' ') : fitted.padEnd(w, ' ');
   };
 
   // 2. Format header
@@ -356,7 +348,7 @@ const BACKTICK_REPLACEMENT = "'";
  * included), the Unicode line and paragraph separators (U+2028, U+2029), and the bidirectional marks and
  * overrides (U+200E, U+200F, U+061C, U+202A-202E, U+2066-2069), which reorder the text shown ("Trojan Source").
  */
-// eslint-disable-next-line no-control-regex
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what the pattern removes
 const UNSAFE_CHARS = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g;
 
 /**

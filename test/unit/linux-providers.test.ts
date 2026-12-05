@@ -56,7 +56,9 @@ function writeStat(root: string, cores: (Jiffies | undefined)[]): void {
   const lines: string[] = [];
   cores.forEach((core, i) => {
     if (core) {
-      core.forEach((v, j) => (sum[j] += v));
+      for (const [j, v] of core.entries()) {
+        sum[j] = (sum[j] ?? 0) + v;
+      }
       lines.push(`cpu${i} ${core.join(' ')} 0 0`);
     }
   });
@@ -65,7 +67,9 @@ function writeStat(root: string, cores: (Jiffies | undefined)[]): void {
 
 /** Adds `delta` to each counter of `core`, in place. */
 function add(core: Jiffies, delta: Jiffies): void {
-  delta.forEach((v, j) => (core[j] += v));
+  for (const [j, v] of delta.entries()) {
+    core[j] = (core[j] ?? 0) + v;
+  }
 }
 
 describe('CpuProvider (/proc/stat)', () => {
@@ -161,7 +165,9 @@ describe('CpuFreqProvider (cpufreq)', () => {
   test('parked cores and bad values read 0 Hz, left out of average and peak', () => {
     const sys = tree();
     const khz = [2_000_000, 3_000_000, 0, 'garbage', -400_000, '<unknown>'];
-    khz.forEach((value, core) => cpufreqCore(sys, core, value));
+    for (const [core, value] of khz.entries()) {
+      cpufreqCore(sys, core, value);
+    }
     cpufreqCore(sys, 6, 1_000_000);
     const freq = new CpuFreqProvider(sys);
     // Removed after discovery, before the first read (core parked: ENOENT).
@@ -222,10 +228,7 @@ describe('MemoryProvider (/proc/meminfo)', () => {
     const proc = tree();
     writeMeminfo(proc, { MemTotal: 16 * GiB, MemFree: 2 * GiB, MemAvailable: 4 * GiB, Buffers: GiB, Cached: 3 * GiB, SwapTotal: 8 * GiB, SwapFree: 6 * GiB });
     const mem = new MemoryProvider(proc).sample()!;
-    assert.deepEqual(
-      [mem.totalBytes, mem.availableBytes, mem.usedBytes, mem.usedPercent],
-      [16 * GiB * 1024, 4 * GiB * 1024, 12 * GiB * 1024, 75],
-    );
+    assert.deepEqual([mem.totalBytes, mem.availableBytes, mem.usedBytes, mem.usedPercent], [16 * GiB * 1024, 4 * GiB * 1024, 12 * GiB * 1024, 75]);
     assert.deepEqual([mem.swapTotalBytes, mem.swapFreeBytes, mem.swapUsedBytes, mem.swapUsedPercent], [8 * GiB * 1024, 6 * GiB * 1024, 2 * GiB * 1024, 25]);
   });
 

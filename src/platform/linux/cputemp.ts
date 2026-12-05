@@ -81,7 +81,7 @@ export class CpuTempProvider {
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {
     this.discoverSensor();
   }
@@ -156,12 +156,13 @@ export class CpuTempProvider {
     const thermalZonePath = zoneDir === null ? null : path.join(zoneDir, 'temp');
     if (zoneDir !== null && thermalZonePath !== null && exists(thermalZonePath)) {
       const type = path.join(zoneDir, 'type');
+      const crit = criticalTripPoint(zoneDir);
       const sensor: DiscoveredSensor = {
         input: new SysfsAttribute(thermalZonePath, sameText(type)),
         key: sensorKey(thermalZonePath, type),
         sensorName: 'acpi',
         sensorLabel: 'thermal_zone0',
-        critCelsius: criticalTripPoint(zoneDir),
+        ...(crit !== undefined && { critCelsius: crit }),
       };
       return { sensor, complete };
     }
@@ -191,7 +192,7 @@ export class CpuTempProvider {
       return null;
     }
     const milliC = this.sensor.input.readInt();
-    if (!isNaN(milliC) && milliC > 0) {
+    if (!Number.isNaN(milliC) && milliC > 0) {
       this.failedReads = 0;
       return milliC;
     }
@@ -274,25 +275,28 @@ function sensorKey(input: string, identityFile: string): string {
  */
 function findTempInHwmon(dirPath: string, sensorName: string): DiscoveredSensor | null {
   // Prefer temp1_input (typically Tctl for AMD or Package ID for Intel)
-  const inputFiles = listDir(dirPath).filter((f: string) => /^temp\d+_input$/.test(f)).sort();
+  const inputFiles = listDir(dirPath)
+    .filter((f: string) => /^temp\d+_input$/.test(f))
+    .sort();
 
-  if (inputFiles.length === 0) {
+  const [firstFile] = inputFiles;
+  if (firstFile === undefined) {
     return null;
   }
 
-  const targetFile = inputFiles.includes('temp1_input') ? 'temp1_input' : inputFiles[0]!;
+  const targetFile = inputFiles.includes('temp1_input') ? 'temp1_input' : firstFile;
 
   // Read label if present (e.g. temp1_label); the label file is optional
   const rawLabel = readText(path.join(dirPath, targetFile.replace('_input', '_label')));
 
   const input = path.join(dirPath, targetFile);
+  const crit = readLimit(path.join(dirPath, targetFile.replace('_input', '_crit'))) ?? readLimit(path.join(dirPath, targetFile.replace('_input', '_max')));
   return {
     input: new SysfsAttribute(input, sameText(path.join(dirPath, 'name'))),
     key: sensorKey(input, path.join(dirPath, 'name')),
     sensorName,
     sensorLabel: rawLabel || targetFile,
-    critCelsius: readLimit(path.join(dirPath, targetFile.replace('_input', '_crit')))
-      ?? readLimit(path.join(dirPath, targetFile.replace('_input', '_max'))),
+    ...(crit !== undefined && { critCelsius: crit }),
   };
 }
 

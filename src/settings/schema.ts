@@ -21,17 +21,15 @@ import {
   TOOLTIP_MODES,
 } from '../types.js';
 
-/** Kinds of value the settings panel may write, each with its own validation. */
-type SettingKind = 'boolean' | 'number' | 'enum' | 'stringArray' | 'order' | 'intervals';
-
-interface SettingSpec {
-  /** Key under the `mirabar` configuration section. */
-  readonly key: string;
-  readonly kind: SettingKind;
-  readonly min?: number;
-  readonly max?: number;
-  readonly options?: readonly string[];
-}
+/** A setting the panel may write: the kind decides the validation and the fields it needs. */
+type SettingSpec =
+  | {
+      /** Key under the `mirabar` configuration section. */
+      readonly key: string;
+      readonly kind: 'boolean' | 'stringArray' | 'order' | 'intervals';
+    }
+  | { readonly key: string; readonly kind: 'number'; readonly min: number; readonly max: number }
+  | { readonly key: string; readonly kind: 'enum'; readonly options: readonly string[] };
 
 /**
  * Whitelist of the settings the panel can change. Anything else sent by the webview is rejected,
@@ -84,12 +82,12 @@ export function validateSetting(key: string, value: unknown): ValidationResult {
       if (typeof value !== 'number' || !Number.isFinite(value)) {
         return { ok: false, reason: `${key} must be a number` };
       }
-      return { ok: true, value: Math.round(Math.min(spec.max!, Math.max(spec.min!, value))) };
+      return { ok: true, value: Math.round(Math.min(spec.max, Math.max(spec.min, value))) };
     }
     case 'enum':
-      return typeof value === 'string' && spec.options!.includes(value)
+      return typeof value === 'string' && spec.options.includes(value)
         ? { ok: true, value }
-        : { ok: false, reason: `${key} must be one of ${spec.options!.join(', ')}` };
+        : { ok: false, reason: `${key} must be one of ${spec.options.join(', ')}` };
     case 'stringArray': {
       if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
         return { ok: false, reason: `${key} must be a list of paths` };
@@ -164,7 +162,7 @@ export type SettingScope = (typeof SCOPES)[number]['name'];
  */
 function scopeOf(configuration: vscode.WorkspaceConfiguration, key: string): (typeof SCOPES)[number] {
   const inspected = configuration.inspect<unknown>(key);
-  return SCOPES.find((scope) => inspected?.[scope.value] !== undefined) ?? SCOPES[SCOPES.length - 1]!;
+  return SCOPES.find((scope) => inspected?.[scope.value] !== undefined) ?? SCOPES[2]; // user settings: the last scope
 }
 
 /**

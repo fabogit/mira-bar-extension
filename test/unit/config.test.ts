@@ -24,11 +24,20 @@ import {
   type TooltipSection,
 } from '../../src/config.js';
 
-/** Settings per scope, as the mock keeps them (user, workspace, workspace folder). */
+/** The settings of one scope, as the mock keeps them: the keys these tests write are named, the others are free. */
+interface ScopeSettings {
+  statusBarMs?: unknown;
+  tooltipMs?: unknown;
+  allowFastRefresh?: unknown;
+  priority?: unknown;
+  [key: string]: unknown;
+}
+
+/** Settings per scope (user, workspace, workspace folder). */
 interface MockState {
-  cfg: Record<string, unknown>;
-  workspaceCfg: Record<string, unknown>;
-  folderCfg: Record<string, unknown>;
+  cfg: ScopeSettings;
+  workspaceCfg: ScopeSettings;
+  folderCfg: ScopeSettings;
 }
 const state = (vscode as unknown as { __state: MockState }).__state;
 
@@ -80,7 +89,12 @@ describe('readIntervals', () => {
 
   test('rounded to whole milliseconds, clamped to 200 ms - 1 h', () => {
     assert.deepEqual(readIntervals({ cpu: 333.4, freq: 333.5, temp: 50, mem: -1, battery: 99_999_999, disk: 3_600_000.4 }, DEFAULT_STATUS_BAR_MS), {
-      cpu: 333, freq: 334, temp: MIN_INTERVAL_MS, mem: MIN_INTERVAL_MS, battery: MAX_INTERVAL_MS, disk: MAX_INTERVAL_MS,
+      cpu: 333,
+      freq: 334,
+      temp: MIN_INTERVAL_MS,
+      mem: MIN_INTERVAL_MS,
+      battery: MAX_INTERVAL_MS,
+      disk: MAX_INTERVAL_MS,
     });
     assert.deepEqual(readIntervals({}, all(10)), all(MIN_INTERVAL_MS), 'the fallback is clamped too');
   });
@@ -89,7 +103,10 @@ describe('readIntervals', () => {
     // getConfig passes the measured minimums (status bar) or the status bar intervals (tooltips).
     const min = (s: TooltipSection): number => (s === 'temp' ? 8400 : 1000);
     assert.deepEqual(readIntervals({ cpu: 500, temp: 2000, mem: 1500 }, DEFAULT_STATUS_BAR_MS, min), {
-      ...DEFAULT_STATUS_BAR_MS, cpu: 1000, temp: 8400, mem: 1500,
+      ...DEFAULT_STATUS_BAR_MS,
+      cpu: 1000,
+      temp: 8400,
+      mem: 1500,
     });
   });
 });

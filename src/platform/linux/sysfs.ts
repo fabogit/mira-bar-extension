@@ -133,7 +133,7 @@ export class SysfsAttribute {
    */
   constructor(
     public readonly file: string,
-    private readonly identity?: () => boolean,
+    private readonly identity?: () => boolean
   ) {}
 
   /** The content without surrounding whitespace, or `null` if unreadable. */

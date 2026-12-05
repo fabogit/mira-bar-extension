@@ -3,11 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readSettingsSnapshot, resetSettings, validateSetting, writeSetting } from './schema.js';
 import { renderSettingsHtml } from './panel_html.js';
 
-type PanelMessage =
-  | { type: 'ready' }
-  | { type: 'update'; key: string; value: unknown }
-  | { type: 'reset' }
-  | { type: 'openJson' };
+type PanelMessage = { type: 'ready' } | { type: 'update'; key: string; value: unknown } | { type: 'reset' } | { type: 'openJson' };
 
 function isPanelMessage(msg: unknown): msg is PanelMessage {
   if (msg === null || typeof msg !== 'object') {
@@ -53,12 +49,11 @@ export class SettingsPanel implements vscode.Disposable {
       SettingsPanel.current.panel.reveal();
       return;
     }
-    const panel = vscode.window.createWebviewPanel(
-      'mirabar.settings',
-      'MiraBar Settings',
-      vscode.ViewColumn.Active,
-      { enableScripts: true, localResourceRoots: [], retainContextWhenHidden: false }
-    );
+    const panel = vscode.window.createWebviewPanel('mirabar.settings', 'MiraBar Settings', vscode.ViewColumn.Active, {
+      enableScripts: true,
+      localResourceRoots: [],
+      retainContextWhenHidden: false,
+    });
     SettingsPanel.current = new SettingsPanel(panel, platform);
   }
 

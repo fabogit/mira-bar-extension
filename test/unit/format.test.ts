@@ -186,10 +186,13 @@ test('renderCoreList: one line per core, figure-space padding (#47)', () => {
   // The two characters before 7.3 are figure spaces: the bars stay aligned in proportional fonts.
   assert.deepEqual(renderCoreList([{ label: 'P6', pct: 7.25 }]), [`- **Core P6**: [\`░░░░░░\`] ${FS}${FS}7.3%`]);
   assert.deepEqual(renderCoreList([]), []);
-  assert.deepEqual(renderCoreList([{ label: '0', pct: 100 }, { label: '1', pct: 50 }]), [
-    '- **Core 0**: [`██████`] 100.0%',
-    `- **Core 1**: [\`███░░░\`] ${FS}50.0%`,
-  ]);
+  assert.deepEqual(
+    renderCoreList([
+      { label: '0', pct: 100 },
+      { label: '1', pct: 50 },
+    ]),
+    ['- **Core 0**: [`██████`] 100.0%', `- **Core 1**: [\`███░░░\`] ${FS}50.0%`]
+  );
 });
 
 test('padNum: figure spaces on the left', () => {
@@ -247,28 +250,29 @@ describe('renderDynamicAsciiTable', () => {
 
   test('widths from the longest cell, alignment, separators', () => {
     // Left and right alignment, ' │ ' between cells, '─┼─' in the divider, missing cells empty.
-    const lines = body(renderDynamicAsciiTable(
-      [{ header: 'Name', align: 'left' }, { header: 'Size', align: 'right' }],
-      [['root', '1.00 GB'], ['a']]
-    ));
-    assert.deepEqual(lines, [
-      'Name │    Size',
-      '─────┼────────',
-      'root │ 1.00 GB',
-      'a    │        ',
-    ]);
+    const lines = body(
+      renderDynamicAsciiTable(
+        [
+          { header: 'Name', align: 'left' },
+          { header: 'Size', align: 'right' },
+        ],
+        [['root', '1.00 GB'], ['a']]
+      )
+    );
+    assert.deepEqual(lines, ['Name │    Size', '─────┼────────', 'root │ 1.00 GB', 'a    │        ']);
   });
 
   test('minWidth widens, maxWidth truncates with "..."', () => {
-    const lines = body(renderDynamicAsciiTable(
-      [{ header: 'A', minWidth: 5 }, { header: 'Value', maxWidth: 6 }],
-      [['x', 'abcdefghij']]
-    ));
-    assert.deepEqual(lines, [
-      'A     │ Value ',
-      '──────┼───────',
-      'x     │ abc...',
-    ]);
+    const lines = body(
+      renderDynamicAsciiTable(
+        [
+          { header: 'A', minWidth: 5 },
+          { header: 'Value', maxWidth: 6 },
+        ],
+        [['x', 'abcdefghij']]
+      )
+    );
+    assert.deepEqual(lines, ['A     │ Value ', '──────┼───────', 'x     │ abc...']);
   });
 
   test('maxWidth below the marker width (#47)', () => {
@@ -303,9 +307,16 @@ describe('renderDynamicAsciiTable', () => {
 
 test('renderMonospaceTable: two fixed 23-character columns', () => {
   // Rows up to the longer column; a missing cell is blank, the left one padded to the column width.
-  const lines = renderMonospaceTable('Performance Cores', 'Efficiency Cores',
-    [{ label: 'P0', pct: 42.9 }, { label: 'P1', pct: 100 }, { label: 'P10', pct: 0 }],
-    [{ label: 'E2', pct: 7.25 }]);
+  const lines = renderMonospaceTable(
+    'Performance Cores',
+    'Efficiency Cores',
+    [
+      { label: 'P0', pct: 42.9 },
+      { label: 'P1', pct: 100 },
+      { label: 'P10', pct: 0 },
+    ],
+    [{ label: 'E2', pct: 7.25 }]
+  );
   assert.deepEqual(lines, [
     '```text',
     'Performance Cores       │ Efficiency Cores       ',
@@ -324,7 +335,11 @@ describe('sanitizeExternal / sanitizeStatusText / sanitizeMarkdownText', () => {
   const unsafe = [
     ...Array.from({ length: 0x20 }, (_, i) => i),
     ...Array.from({ length: 0x21 }, (_, i) => 0x7f + i),
-    0x2028, 0x2029, 0x200e, 0x200f, 0x061c,
+    0x2028,
+    0x2029,
+    0x200e,
+    0x200f,
+    0x061c,
     ...Array.from({ length: 5 }, (_, i) => 0x202a + i),
     ...Array.from({ length: 4 }, (_, i) => 0x2066 + i),
   ].map((code) => String.fromCodePoint(code));

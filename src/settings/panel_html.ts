@@ -1,12 +1,4 @@
-import {
-  MAX_INTERVAL_MS,
-  MAX_PRIORITY,
-  measuredMinimums,
-  MIN_INTERVAL_MS,
-  MIN_PRIORITY,
-  TOOLTIP_SECTIONS,
-  type TooltipSection,
-} from '../config.js';
+import { MAX_INTERVAL_MS, MAX_PRIORITY, measuredMinimums, MIN_INTERVAL_MS, MIN_PRIORITY, TOOLTIP_SECTIONS, type TooltipSection } from '../config.js';
 import { SECTION_LABELS } from '../sections.js';
 import {
   ALIGNMENTS,
@@ -49,7 +41,7 @@ function textNames(platform: NodeJS.Platform): Record<TooltipSection, string> {
   for (const section of TOOLTIP_SECTIONS) {
     const name = names[section];
     if (/^[A-Z][a-z]/.test(name)) {
-      names[section] = name[0]!.toLowerCase() + name.slice(1);
+      names[section] = name.charAt(0).toLowerCase() + name.slice(1);
     }
   }
   return names;
@@ -96,8 +88,10 @@ function measuredOn(platform: NodeJS.Platform): string {
     case 'darwin':
       return 'measured on an Apple M4: a temperature reading costs about 42 ms of CPU across the system';
     case 'linux':
-      return 'measured on an AMD Ryzen 7 7840U laptop: a temperature reading (CPU sensor, then the SSD, RAM and ' +
-        'Wi-Fi sensors off the main thread) costs about 2.5 ms of CPU';
+      return (
+        'measured on an AMD Ryzen 7 7840U laptop: a temperature reading (CPU sensor, then the SSD, RAM and ' +
+        'Wi-Fi sensors off the main thread) costs about 2.5 ms of CPU'
+      );
     default:
       return 'not measured on this platform yet, so the highest values measured on macOS and Linux apply';
   }
@@ -298,9 +292,11 @@ export function renderSettingsHtml(nonce: string, cspSource: string, platform: N
     </table>
     <ul class="explain">
       <li><b>Status bar</b>: how often the section reads its data and updates its text (${label(LIMITS.intervalMin)} to ${label(LIMITS.intervalMax)};
-        the slider has preset steps, type any value in the field). ${locked
-          ? `Each read has a cost, so some sections have a measured minimum on this platform: ${locked}.`
-          : 'Each read has a cost; on this platform every section can go down to the absolute minimum.'}</li>
+        the slider has preset steps, type any value in the field). ${
+          locked
+            ? `Each read has a cost, so some sections have a measured minimum on this platform: ${locked}.`
+            : 'Each read has a cost; on this platform every section can go down to the absolute minimum.'
+        }</li>
       <li><b>Tooltip</b>: in Static mode with auto-refresh, how often the tooltip is rebuilt from the latest reading. It never
         refreshes faster than its status bar, because there is no newer reading to show. In Live mode tooltips follow the
         status bar; with auto-refresh off they refresh on click.</li>
@@ -321,8 +317,10 @@ export function renderSettingsHtml(nonce: string, cspSource: string, platform: N
     <div class="row">
       <div class="label">Component sensors<span class="hint">SSD, RAM, Wi-Fi and battery rows of the tooltip</span></div>
       <div class="control">
-        <div class="segmented" role="group" aria-label="Component temperature sensors" data-setting="temperature.componentSensors">${
-          buttons(COMPONENT_SENSORS_MODES, COMPONENT_SENSORS_NAMES)}</div>
+        <div class="segmented" role="group" aria-label="Component temperature sensors" data-setting="temperature.componentSensors">${buttons(
+          COMPONENT_SENSORS_MODES,
+          COMPONENT_SENSORS_NAMES
+        )}</div>
       </div>
     </div>
     <ul class="explain">
@@ -357,14 +355,18 @@ export function renderSettingsHtml(nonce: string, cspSource: string, platform: N
     </div>
     <div class="row">
       <div class="label">Disk value</div>
-      <div class="control"><select id="diskFormat" data-select="disk.format" aria-label="Disk value format">${
-        selectOptions(DISK_SPACE_FORMATS, DISK_FORMAT_NAMES)}</select></div>
+      <div class="control"><select id="diskFormat" data-select="disk.format" aria-label="Disk value format">${selectOptions(
+        DISK_SPACE_FORMATS,
+        DISK_FORMAT_NAMES
+      )}</select></div>
     </div>
     <div class="row">
       <div class="label">Several disks</div>
       <div class="control">
-        <div class="segmented" role="group" aria-label="Multiple disk display" data-setting="disk.multiDisplay">${
-          buttons(DISK_MULTI_DISPLAYS, DISK_MULTI_DISPLAY_NAMES)}</div>
+        <div class="segmented" role="group" aria-label="Multiple disk display" data-setting="disk.multiDisplay">${buttons(
+          DISK_MULTI_DISPLAYS,
+          DISK_MULTI_DISPLAY_NAMES
+        )}</div>
       </div>
     </div>
     <div class="row">

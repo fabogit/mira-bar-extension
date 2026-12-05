@@ -12,7 +12,9 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 test('platform and disk providers on this machine', async () => {
   const provider = createPlatformProvider(console);
-  console.log(`Platform: ${provider.platformName}, topology: ${provider.getTopologyDescription?.() ?? 'Standard SMP'}, battery: ${provider.isBatteryAvailable()}`);
+  console.log(
+    `Platform: ${provider.platformName}, topology: ${provider.getTopologyDescription?.() ?? 'Standard SMP'}, battery: ${provider.isBatteryAvailable()}`
+  );
 
   // Tick 0 (cold start): every core present from the first read, with its type on macOS.
   const tick0 = provider.sampleCpu();
@@ -43,15 +45,21 @@ test('platform and disk providers on this machine', async () => {
   if (freqOrLoad?.kind === 'load') {
     console.log(`Load average: ${freqOrLoad.data.load1.toFixed(2)} / ${freqOrLoad.data.load5.toFixed(2)} / ${freqOrLoad.data.load15.toFixed(2)}`);
   } else if (freqOrLoad?.kind === 'freq') {
-    console.log(`Frequency: avg ${(freqOrLoad.data.avgHz / 1e9).toFixed(2)} GHz, peak ${(freqOrLoad.data.maxHz / 1e9).toFixed(2)} GHz over ${freqOrLoad.data.perCoreHz.length} cores`);
+    console.log(
+      `Frequency: avg ${(freqOrLoad.data.avgHz / 1e9).toFixed(2)} GHz, peak ${(freqOrLoad.data.maxHz / 1e9).toFixed(2)} GHz over ${freqOrLoad.data.perCoreHz.length} cores`
+    );
   } else {
     console.log('Frequency/load: not available');
   }
   const sensor = temp?.sensorName ? ` [${temp.sensorName}: ${temp.sensorLabel}]` : '';
   console.log('Temperature:', temp ? `${temp.tempCelsius.toFixed(2)} °C${sensor}` : 'not available');
-  console.log(`Memory: ${(mem.usedBytes / GB).toFixed(2)} of ${(mem.totalBytes / GB).toFixed(2)} GB (${mem.usedPercent.toFixed(1)}%), compressed ${((mem.compressedBytes ?? 0) / GB).toFixed(2)} GB`);
+  console.log(
+    `Memory: ${(mem.usedBytes / GB).toFixed(2)} of ${(mem.totalBytes / GB).toFixed(2)} GB (${mem.usedPercent.toFixed(1)}%), compressed ${((mem.compressedBytes ?? 0) / GB).toFixed(2)} GB`
+  );
   if (bat) {
-    console.log(`Battery: ${bat.percent}% (${bat.status}), health ${bat.healthPercent?.toFixed(1)}%, ${bat.currentCapacity}/${bat.maxCapacity} ${bat.capacityUnit}, design ${bat.designCapacity}, cycles ${bat.cycleCount}`);
+    console.log(
+      `Battery: ${bat.percent}% (${bat.status}), health ${bat.healthPercent?.toFixed(1)}%, ${bat.currentCapacity}/${bat.maxCapacity} ${bat.capacityUnit}, design ${bat.designCapacity}, cycles ${bat.cycleCount}`
+    );
   } else {
     console.log('Battery: none');
   }

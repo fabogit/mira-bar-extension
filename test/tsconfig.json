@@ -2,7 +2,9 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "rootDir": "..",
-    "noEmit": true
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true
   },
-  "include": ["./unit/*.ts", "./host/*.ts", "../src/**/*.ts"]
+  "include": ["./unit/*.ts", "./host/*.ts", "../src/**/*.ts", "./harness/run-ts.mjs", "./soak/heap.test.mjs", "../esbuild.js"]
 }

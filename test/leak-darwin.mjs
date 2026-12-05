@@ -126,8 +126,8 @@ console.table(results);
 
 const portsAfter = hostPortLines();
 if (portsBefore && portsAfter) {
-  console.log('\nHost port (lsmp) BEFORE:\n' + (portsBefore.join('\n') || '(no match)'));
-  console.log('Host port (lsmp) AFTER:\n' + (portsAfter.join('\n') || '(no match)'));
+  console.log(`\nHost port (lsmp) BEFORE:\n${portsBefore.join('\n') || '(no match)'}`);
+  console.log(`Host port (lsmp) AFTER:\n${portsAfter.join('\n') || '(no match)'}`);
   console.log('If the "send" urefs column grew by roughly the number of getCpuTicks/getMemoryStats calls,');
   console.log('mach_host_self() is leaking a send-right reference on every call.');
 } else {

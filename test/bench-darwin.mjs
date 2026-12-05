@@ -54,7 +54,10 @@ function hostTicks() {
   let busy = 0;
   let total = 0;
   for (let c = 0; c < cores; c++) {
-    const u = ticksBuf[c * 4], s = ticksBuf[c * 4 + 1], i = ticksBuf[c * 4 + 2], n = ticksBuf[c * 4 + 3];
+    const u = ticksBuf[c * 4],
+      s = ticksBuf[c * 4 + 1],
+      i = ticksBuf[c * 4 + 2],
+      n = ticksBuf[c * 4 + 3];
     busy += u + s + n;
     total += u + s + i + n;
   }
@@ -258,18 +261,25 @@ const extFile = path.resolve(__dirname, '../dist/bench-extension.json');
 if (fs.existsSync(extFile)) {
   const ext = JSON.parse(fs.readFileSync(extFile, 'utf8')).perReadUs ?? {};
   const nativeUs = {
-    cpu: results[0], freq: results[1], mem: results[2], battery: results[3], disk: results[4],
+    cpu: results[0],
+    freq: results[1],
+    mem: results[2],
+    battery: results[3],
+    disk: results[4],
   };
   const cost = (r) => Math.max(r.systemCpuUs, r.processCpuUs);
   const rows = [];
   for (const section of ['cpu', 'freq', 'temp', 'mem', 'battery', 'disk']) {
-    const native = section === 'temp'
-      ? (temp ? Math.max(temp.passSystemCpuMs, temp.passWorkerCpuMs) * 1000 : NaN)
-      : cost(nativeUs[section]);
+    const native = section === 'temp' ? (temp ? Math.max(temp.passSystemCpuMs, temp.passWorkerCpuMs) * 1000 : NaN) : cost(nativeUs[section]);
     // Temperature: the worker thread's CPU is in both figures (system ticks and this process): count it once.
     const extension = section === 'temp' && ext.temp !== undefined && temp ? Math.max(0, ext.temp - temp.passWorkerCpuMs * 1000) : ext[section];
     if (!Number.isFinite(native) || extension === undefined) {
-      rows.push({ section, 'native µs/read': Number.isFinite(native) ? native.toFixed(1) : 'n/a', 'extension µs/read': extension?.toFixed(0) ?? 'n/a', 'proposed minimum (ms)': 'n/a' });
+      rows.push({
+        section,
+        'native µs/read': Number.isFinite(native) ? native.toFixed(1) : 'n/a',
+        'extension µs/read': extension?.toFixed(0) ?? 'n/a',
+        'proposed minimum (ms)': 'n/a',
+      });
       continue;
     }
     const raw = floorMs(native + extension);
@@ -291,11 +301,13 @@ if (fs.existsSync(extFile)) {
       total += (Number(r['native µs/read']) + Number(r['extension µs/read'])) / 1000 / DEFAULTS[r.section];
     }
   }
-  console.log(`Cost at the default status bar intervals (sections measured above): ${(total * 100).toFixed(3)}% of one core (budget ${(SLA_CORE_FRACTION * 100).toFixed(1)}%)`);
+  console.log(
+    `Cost at the default status bar intervals (sections measured above): ${(total * 100).toFixed(3)}% of one core (budget ${(SLA_CORE_FRACTION * 100).toFixed(1)}%)`
+  );
 } else {
   console.log('\nRun `pnpm run bench:extension` first to get the proposed minimums (it writes dist/bench-extension.json).');
 }
 
 if (JSON_OUT) {
-  console.log('\n' + JSON.stringify({ share: SHARE, results, temp, battery }, null, 2));
+  console.log(`\n${JSON.stringify({ share: SHARE, results, temp, battery }, null, 2)}`);
 }

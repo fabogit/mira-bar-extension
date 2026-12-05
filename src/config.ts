@@ -36,8 +36,7 @@ export function readWidgetOrder(raw: unknown): TooltipSection[] {
   const order: TooltipSection[] = [];
   if (Array.isArray(raw)) {
     for (const value of raw) {
-      if (typeof value === 'string' && (TOOLTIP_SECTIONS as readonly string[]).includes(value) &&
-          !order.includes(value as TooltipSection)) {
+      if (typeof value === 'string' && (TOOLTIP_SECTIONS as readonly string[]).includes(value) && !order.includes(value as TooltipSection)) {
         order.push(value as TooltipSection);
       }
     }
@@ -182,9 +181,10 @@ function userValue(config: vscode.WorkspaceConfiguration, key: string): unknown 
  * Stored per-section intervals (mirabar.statusBarMs, mirabar.tooltipMs) with defaults for the sections
  * the user did not set, before any minimum is applied.
  */
-export function readStoredIntervals(
-  config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration('mirabar')
-): { statusBarMs: Record<TooltipSection, number>; tooltipMs: Record<TooltipSection, number> } {
+export function readStoredIntervals(config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration('mirabar')): {
+  statusBarMs: Record<TooltipSection, number>;
+  tooltipMs: Record<TooltipSection, number>;
+} {
   // The user's own object, not get(): a partial object then keeps the defaults of the other sections.
   return {
     statusBarMs: readIntervals(userValue(config, 'statusBarMs'), DEFAULT_STATUS_BAR_MS),

@@ -15,15 +15,16 @@ export const mockPath = path.join(here, 'vscode-mock.cjs');
  * Bundles one entry (a file, or `contents` as a TypeScript module resolved from the repository root)
  * to `dist/<name>.cjs`: next to dist/native, where the darwin addon loader looks (`__dirname`).
  *
- * @param {{ entry?: string, contents?: string, name: string }} options - `entry` relative to the root.
+ * @param {{ name: string } & ({ entry: string } | { contents: string })} options - `entry` relative to the root.
  * @returns {string} The bundle's path; the caller removes it.
  */
-export function bundle({ entry, contents, name }) {
+export function bundle(options) {
+  const { name } = options;
   const outfile = path.join(root, 'dist', `${name}.cjs`);
   require('esbuild').buildSync({
-    ...(contents === undefined
-      ? { entryPoints: [path.join(root, entry)] }
-      : { stdin: { contents, resolveDir: root, loader: 'ts', sourcefile: `${name}.ts` } }),
+    ...('contents' in options
+      ? { stdin: { contents: options.contents, resolveDir: root, loader: 'ts', sourcefile: `${name}.ts` } }
+      : { entryPoints: [path.join(root, options.entry)] }),
     bundle: true,
     platform: 'node',
     format: 'cjs',

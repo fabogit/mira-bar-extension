@@ -39,8 +39,8 @@ interface ComponentSensor {
   limitsDir: string | null;
   /** Whether the limits were read: deferred to the first pass that finds the device awake. */
   limitsRead: boolean;
-  maxCelsius?: number;
-  critCelsius?: number;
+  maxCelsius?: number | undefined;
+  critCelsius?: number | undefined;
   /**
    * `power/runtime_status` files of the device and of its ancestors whose runtime PM was enabled at
    * scan time: the nodes that can be suspended (PCI function and port, SMBus/I2C controller).
@@ -82,7 +82,7 @@ export class ComponentTempProvider {
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {}
 
   /** Latest completed pass, or `null` before the first one completes (always `null` in 'off' mode). */
@@ -183,10 +183,7 @@ export class ComponentTempProvider {
     const devicesRoot = await realpathAsync(path.join(this.sysRoot, 'devices'));
     const previous = new Map(this.sensors.map((s) => [s.inputPath, s]));
 
-    const add = async (
-      sensor: Omit<ComponentSensor, 'label' | 'limitsRead' | 'pmStatusFiles'> & { id: string },
-      device: string | null,
-    ): Promise<void> => {
+    const add = async (sensor: Omit<ComponentSensor, 'label' | 'limitsRead' | 'pmStatusFiles'> & { id: string }, device: string | null): Promise<void> => {
       const entry = { ...sensor, limitsRead: false, pmStatusFiles: await runtimePmFiles(device, devicesRoot) };
       if (skipAsleep && isAsleep(entry.pmStatusFiles)) {
         if (!(await existsAsync(entry.inputPath))) {
@@ -218,7 +215,7 @@ export class ComponentTempProvider {
         kind = 'ssd';
       } else if (name === 'spd5118' || name === 'jc42') {
         kind = 'ram';
-      } else if (WIFI_HWMON_NAME.test(name) || (device !== null && device.includes(`${path.sep}ieee80211${path.sep}`))) {
+      } else if (WIFI_HWMON_NAME.test(name) || device?.includes(`${path.sep}ieee80211${path.sep}`)) {
         kind = 'wifi';
       }
       // Read by the canonical path (/sys/devices/...), which disappears with the device: between two
@@ -229,7 +226,7 @@ export class ComponentTempProvider {
       }
       await add(
         { kind, id: device !== null ? path.basename(device) : dir, inputPath: path.join(realDir, 'temp1_input'), divisor: 1000, limitsDir: realDir },
-        device ?? realDir,
+        device ?? realDir
       );
     }
 

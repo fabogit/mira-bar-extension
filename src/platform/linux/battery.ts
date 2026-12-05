@@ -98,7 +98,7 @@ export class BatteryProvider {
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {
     this.discoverBatteries();
   }
@@ -162,14 +162,19 @@ export class BatteryProvider {
       if (!capacity) {
         continue; // removed since the stat above
       }
+      // An absent file leaves its property out (exactOptionalPropertyTypes): `attr && { key: attr }`.
+      const status = attribute(batDir, 'status', reuse);
+      const cycleCount = attribute(batDir, 'cycle_count', reuse);
+      const timeToEmpty = attribute(batDir, 'time_to_empty_now', reuse);
+      const timeToFull = attribute(batDir, 'time_to_full_now', reuse);
       found.push({
         dir: batDir,
         capacity,
-        status: attribute(batDir, 'status', reuse),
+        ...(status && { status }),
         ...(energyFiles(batDir, 'energy', 'power_now', 'mWh', reuse) ?? energyFiles(batDir, 'charge', 'current_now', 'mAh', reuse)),
-        cycleCount: attribute(batDir, 'cycle_count', reuse),
-        timeToEmpty: attribute(batDir, 'time_to_empty_now', reuse),
-        timeToFull: attribute(batDir, 'time_to_full_now', reuse),
+        ...(cycleCount && { cycleCount }),
+        ...(timeToEmpty && { timeToEmpty }),
+        ...(timeToFull && { timeToFull }),
       });
     }
 
@@ -228,7 +233,7 @@ export class BatteryProvider {
       if (bat.energyNow && bat.energyFull) {
         const now = bat.energyNow.readInt();
         const full = bat.energyFull.readInt();
-        if (!isNaN(now) && !isNaN(full) && full > 0) {
+        if (!Number.isNaN(now) && !Number.isNaN(full) && full > 0) {
           totalEnergyNow += now;
           totalEnergyFull += full;
           hasEnergyData = true;
@@ -236,21 +241,21 @@ export class BatteryProvider {
       }
       if (bat.energyDesign) {
         const design = bat.energyDesign.readInt();
-        if (!isNaN(design) && design > 0) {
+        if (!Number.isNaN(design) && design > 0) {
           totalEnergyDesign += design;
           hasDesignData = true;
         }
       }
       if (bat.cycleCount) {
         const cycles = bat.cycleCount.readInt();
-        if (!isNaN(cycles) && cycles >= 0) {
+        if (!Number.isNaN(cycles) && cycles >= 0) {
           totalCycles += cycles;
           hasCycleData = true;
         }
       }
 
       const cap = bat.capacity.readInt();
-      if (!isNaN(cap)) {
+      if (!Number.isNaN(cap)) {
         fallbackPercentSum += cap;
         fallbackCount++;
       }
@@ -337,7 +342,7 @@ export class BatteryProvider {
       if (bat.rate) {
         // Some drivers sign current_now (negative while discharging); the direction comes from status.
         const value = bat.rate.readInt();
-        if (!isNaN(value)) {
+        if (!Number.isNaN(value)) {
           rate += Math.abs(value);
         }
       }
@@ -360,14 +365,16 @@ function energyFiles(
   prefix: 'energy' | 'charge',
   rate: 'power_now' | 'current_now',
   unit: 'mWh' | 'mAh',
-  reuse: ReadonlyMap<string, SysfsAttribute>,
+  reuse: ReadonlyMap<string, SysfsAttribute>
 ): Pick<BatteryFiles, 'energyNow' | 'energyFull' | 'energyDesign' | 'unit' | 'rate'> | undefined {
   const energyNow = attribute(dir, `${prefix}_now`, reuse);
   const energyFull = attribute(dir, `${prefix}_full`, reuse);
   if (!energyNow || !energyFull) {
     return undefined;
   }
-  return { energyNow, energyFull, unit, energyDesign: attribute(dir, `${prefix}_full_design`, reuse), rate: attribute(dir, rate, reuse) };
+  const energyDesign = attribute(dir, `${prefix}_full_design`, reuse);
+  const rateFile = attribute(dir, rate, reuse);
+  return { energyNow, energyFull, unit, ...(energyDesign && { energyDesign }), ...(rateFile && { rate: rateFile }) };
 }
 
 /** The attributes of a battery. */

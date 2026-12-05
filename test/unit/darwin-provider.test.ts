@@ -61,7 +61,9 @@ class FakeAddon implements DarwinNativeAddon {
       return 0;
     }
     if (out.length >= this.ticks.length * 4) {
-      this.ticks.forEach((core, i) => out.set(core, i * 4));
+      for (const [i, core] of this.ticks.entries()) {
+        out.set(core, i * 4);
+      }
     }
     return this.ticks.length;
   }
@@ -189,17 +191,19 @@ describe('memory, temperature, battery', () => {
     const addon = new FakeAddon(1);
     const darwin = new DarwinTelemetryProvider(log, addon);
     const mem = darwin.sampleMemory()!;
-    assert.deepEqual(
-      [mem.usedPercent, mem.swapUsedPercent, mem.compressedBytes, mem.pressurePercent, mem.pressureLevel],
-      [75, 0, 2 * GB, 30, 'Normal'],
-    );
+    assert.deepEqual([mem.usedPercent, mem.swapUsedPercent, mem.compressedBytes, mem.pressurePercent, mem.pressureLevel], [75, 0, 2 * GB, 30, 'Normal']);
     addon.memory = { ...addon.memory!, pressurePercent: -1, pressureLevel: 0 };
     assert.deepEqual([darwin.sampleMemory()!.pressurePercent, darwin.sampleMemory()!.pressureLevel], [undefined, undefined]);
     const levels = [0, 2, 3, 4].map((pressureLevel) => {
       addon.memory = { ...addon.memory!, pressurePercent: 0, pressureLevel };
       return [darwin.sampleMemory()!.pressurePercent, darwin.sampleMemory()!.pressureLevel];
     });
-    assert.deepEqual(levels, [[0, undefined], [0, 'Warning'], [0, undefined], [0, 'Critical']]);
+    assert.deepEqual(levels, [
+      [0, undefined],
+      [0, 'Warning'],
+      [0, undefined],
+      [0, 'Critical'],
+    ]);
     addon.memory = { ...addon.memory!, swapTotalBytes: 4 * GB, swapUsedBytes: GB, swapFreeBytes: 3 * GB };
     assert.equal(darwin.sampleMemory()!.swapUsedPercent, 25);
   });

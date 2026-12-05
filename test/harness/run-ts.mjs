@@ -12,13 +12,21 @@ import path from 'node:path';
 import { bundle, root } from './bundle.mjs';
 
 const TEST_FILE = /\.test\.(ts|mjs)$/;
+/** @type {string[]} */
 const options = [];
+/** @type {string[]} */
 const entries = [];
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('-')) {
     options.push(arg);
   } else if (fs.statSync(arg, { throwIfNoEntry: false })?.isDirectory()) {
-    entries.push(...fs.readdirSync(arg).filter((f) => TEST_FILE.test(f)).sort().map((f) => path.join(arg, f)));
+    entries.push(
+      ...fs
+        .readdirSync(arg)
+        .filter((f) => TEST_FILE.test(f))
+        .sort()
+        .map((f) => path.join(arg, f))
+    );
   } else {
     entries.push(arg);
   }
@@ -28,11 +36,13 @@ if (entries.length === 0) {
   process.exit(1);
 }
 
+/** @type {string[]} */
 const bundles = [];
 const cleanup = () => {
   for (const file of bundles.splice(0)) fs.rmSync(file, { force: true });
 };
 
+/** @type {string[]} */
 const files = [];
 try {
   for (const entry of entries) {
@@ -42,13 +52,17 @@ try {
       continue;
     }
     // One bundle per entry (dist/test-unit-linux-temp.test.cjs): parallel runs never share a file.
-    const name = `test-${rel.replace(/\.ts$/, '').replaceAll(path.sep, '-').replace(/^test-/, '')}`;
-    bundles.push(bundle({ entry: rel, name }));
-    files.push(bundles.at(-1));
+    const name = `test-${rel
+      .replace(/\.ts$/, '')
+      .replaceAll(path.sep, '-')
+      .replace(/^test-/, '')}`;
+    const file = bundle({ entry: rel, name });
+    bundles.push(file);
+    files.push(file);
   }
 } catch (err) {
   cleanup();
-  console.error(err.message);
+  console.error(err instanceof Error ? err.message : err);
   process.exit(1);
 }
 
@@ -56,7 +70,9 @@ try {
 const reporter = options.some((o) => o.startsWith('--test-reporter')) ? [] : ['--test-reporter=spec'];
 const child = spawn(process.execPath, ['--enable-source-maps', ...reporter, ...options, '--test', ...files], { cwd: root, stdio: 'inherit' });
 // Ctrl+C reaches the child too (same process group): wait for it, then clean up.
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
+/** @type {NodeJS.Signals[]} */
+const forwarded = ['SIGINT', 'SIGTERM'];
+for (const signal of forwarded) process.on(signal, () => child.kill(signal));
 child.on('exit', (code, signal) => {
   cleanup();
   process.exit(code ?? (signal ? 1 : 0));

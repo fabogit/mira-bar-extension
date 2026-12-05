@@ -174,13 +174,19 @@ describe('page', () => {
     // The script is a template literal in TypeScript: an escaping slip ('\n' instead of '\\n') or a bad
     // injected value would only show up as a dead panel in VS Code.
     for (const platform of ['darwin', 'linux', 'win32'] as const) {
-      assert.doesNotThrow(() => new vm.Script(script(renderSettingsHtml('bm9uY2U=', 'vscode-webview://csp', platform)), { filename: `panel-${platform}.js` }), platform);
+      assert.doesNotThrow(
+        () => new vm.Script(script(renderSettingsHtml('bm9uY2U=', 'vscode-webview://csp', platform)), { filename: `panel-${platform}.js` }),
+        platform
+      );
     }
   });
 
   test('macOS page: its minimums, names and rows', () => {
     const html = renderSettingsHtml('bm9uY2U=', 'vscode-webview://csp', 'darwin');
-    assert.ok(html.includes(`content="default-src 'none'; style-src vscode-webview://csp 'nonce-bm9uY2U='; script-src 'nonce-bm9uY2U=';"`), 'CSP with the nonce');
+    assert.ok(
+      html.includes(`content="default-src 'none'; style-src vscode-webview://csp 'nonce-bm9uY2U='; script-src 'nonce-bm9uY2U=';"`),
+      'CSP with the nonce'
+    );
     assert.ok(html.includes('<style nonce="bm9uY2U=">'), 'style nonce');
     const limits = JSON.parse(html.match(/const LIMITS = (\{.*\});/)![1]!);
     assert.deepEqual(limits, {

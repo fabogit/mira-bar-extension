@@ -93,7 +93,7 @@ export class CpuProvider {
         } else {
           // Individual core (cpu0, cpu1, ...)
           const coreIndex = parseInt(name.slice(3), 10);
-          if (!isNaN(coreIndex)) {
+          if (!Number.isNaN(coreIndex)) {
             cores[coreIndex] = stat;
             if (coreIndex > maxCoreIndex) {
               maxCoreIndex = coreIndex;
