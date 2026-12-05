@@ -28,7 +28,7 @@ export function bundle(options) {
     bundle: true,
     platform: 'node',
     format: 'cjs',
-    target: 'node22',
+    target: 'node24',
     sourcemap: 'inline',
     alias: { vscode: mockPath },
     external: ['*.node', mockPath],
