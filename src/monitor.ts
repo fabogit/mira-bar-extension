@@ -291,16 +291,16 @@ export class ResourceMonitor implements vscode.Disposable {
       if (at !== null && now + SCHEDULE_SLACK_MS >= at) {
         this.prefetchedFor[section] = this.lastReadAt[section];
         if (section === 'temp') {
-          this.provider.requestTempRefresh!();
+          this.provider.requestTempRefresh?.();
         } else {
-          this.provider.requestBatteryRefresh!();
+          this.provider.requestBatteryRefresh?.();
         }
       }
     }
     for (const section of TOOLTIP_SECTIONS) {
       try {
         this.processSection(section, now, force);
-        this.lastErrors[section] = undefined;
+        delete this.lastErrors[section];
       } catch (err) {
         // Keep the previous display; log each distinct error once in a row.
         const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
