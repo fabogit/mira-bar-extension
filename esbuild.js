@@ -11,7 +11,7 @@ const buildOptions = {
   external: ['vscode', '*.node'],
   format: 'cjs',
   platform: 'node',
-  target: 'node20',
+  target: 'node22',
   sourcemap: !isProduction,
   minify: isProduction,
   logLevel: 'info',

@@ -6,7 +6,7 @@
   "publisher": "fabogit",
   "engines": {
     "vscode": "^1.105.0",
-    "node": ">=20.0.0"
+    "node": ">=24"
   },
   "license": "MIT",
   "repository": {
