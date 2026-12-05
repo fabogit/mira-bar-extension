@@ -21,5 +21,12 @@
     "enabled": true,
     "rules": { "preset": "recommended" }
   },
+  "overrides": [
+    {
+      // Tests assert the shape of fixtures they build (array[i]!, find(...)!): a wrong guess fails the test.
+      "includes": ["test/**"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    }
+  ],
   "assist": { "enabled": false }
 }

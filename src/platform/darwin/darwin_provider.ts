@@ -192,10 +192,10 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
       for (let i = 0; i < cores; i++) {
         const base = i * TICK_STATES;
         // Mach counters are 32-bit and wrap: `>>> 0` yields the correct modular delta.
-        const uDelta = (cur[base]! - prev[base]!) >>> 0;
-        const sDelta = (cur[base + 1]! - prev[base + 1]!) >>> 0;
-        const iDelta = (cur[base + 2]! - prev[base + 2]!) >>> 0;
-        const nDelta = (cur[base + 3]! - prev[base + 3]!) >>> 0;
+        const uDelta = ((cur[base] ?? 0) - (prev[base] ?? 0)) >>> 0;
+        const sDelta = ((cur[base + 1] ?? 0) - (prev[base + 1] ?? 0)) >>> 0;
+        const iDelta = ((cur[base + 2] ?? 0) - (prev[base + 2] ?? 0)) >>> 0;
+        const nDelta = ((cur[base + 3] ?? 0) - (prev[base + 3] ?? 0)) >>> 0;
 
         const activeDelta = uDelta + sDelta + nDelta;
         const coreTotalDelta = activeDelta + iDelta;
@@ -255,9 +255,11 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
     let totalAllDelta = 0;
     const perCorePercent: number[] = [];
 
-    for (let i = 0; i < currentTicks.length; i++) {
-      const cur = currentTicks[i]!;
-      const prev = this.prevFallbackTicks[i]!;
+    for (const [i, cur] of currentTicks.entries()) {
+      const prev = this.prevFallbackTicks[i];
+      if (prev === undefined) {
+        continue; // not reached: the lengths were compared above
+      }
 
       const activeDelta = Math.max(0, cur.user - prev.user + (cur.system - prev.system) + (cur.nice - prev.nice));
       const idleDelta = Math.max(0, cur.idle - prev.idle);

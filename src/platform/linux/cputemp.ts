@@ -192,7 +192,7 @@ export class CpuTempProvider {
       return null;
     }
     const milliC = this.sensor.input.readInt();
-    if (!isNaN(milliC) && milliC > 0) {
+    if (!Number.isNaN(milliC) && milliC > 0) {
       this.failedReads = 0;
       return milliC;
     }
@@ -279,11 +279,12 @@ function findTempInHwmon(dirPath: string, sensorName: string): DiscoveredSensor 
     .filter((f: string) => /^temp\d+_input$/.test(f))
     .sort();
 
-  if (inputFiles.length === 0) {
+  const [firstFile] = inputFiles;
+  if (firstFile === undefined) {
     return null;
   }
 
-  const targetFile = inputFiles.includes('temp1_input') ? 'temp1_input' : inputFiles[0]!;
+  const targetFile = inputFiles.includes('temp1_input') ? 'temp1_input' : firstFile;
 
   // Read label if present (e.g. temp1_label); the label file is optional
   const rawLabel = readText(path.join(dirPath, targetFile.replace('_input', '_label')));

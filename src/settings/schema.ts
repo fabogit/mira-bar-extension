@@ -162,7 +162,7 @@ export type SettingScope = (typeof SCOPES)[number]['name'];
  */
 function scopeOf(configuration: vscode.WorkspaceConfiguration, key: string): (typeof SCOPES)[number] {
   const inspected = configuration.inspect<unknown>(key);
-  return SCOPES.find((scope) => inspected?.[scope.value] !== undefined) ?? SCOPES[SCOPES.length - 1]!;
+  return SCOPES.find((scope) => inspected?.[scope.value] !== undefined) ?? SCOPES[2]; // user settings: the last scope
 }
 
 /**

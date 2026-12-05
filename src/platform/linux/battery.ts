@@ -233,7 +233,7 @@ export class BatteryProvider {
       if (bat.energyNow && bat.energyFull) {
         const now = bat.energyNow.readInt();
         const full = bat.energyFull.readInt();
-        if (!isNaN(now) && !isNaN(full) && full > 0) {
+        if (!Number.isNaN(now) && !Number.isNaN(full) && full > 0) {
           totalEnergyNow += now;
           totalEnergyFull += full;
           hasEnergyData = true;
@@ -241,21 +241,21 @@ export class BatteryProvider {
       }
       if (bat.energyDesign) {
         const design = bat.energyDesign.readInt();
-        if (!isNaN(design) && design > 0) {
+        if (!Number.isNaN(design) && design > 0) {
           totalEnergyDesign += design;
           hasDesignData = true;
         }
       }
       if (bat.cycleCount) {
         const cycles = bat.cycleCount.readInt();
-        if (!isNaN(cycles) && cycles >= 0) {
+        if (!Number.isNaN(cycles) && cycles >= 0) {
           totalCycles += cycles;
           hasCycleData = true;
         }
       }
 
       const cap = bat.capacity.readInt();
-      if (!isNaN(cap)) {
+      if (!Number.isNaN(cap)) {
         fallbackPercentSum += cap;
         fallbackCount++;
       }
@@ -342,7 +342,7 @@ export class BatteryProvider {
       if (bat.rate) {
         // Some drivers sign current_now (negative while discharging); the direction comes from status.
         const value = bat.rate.readInt();
-        if (!isNaN(value)) {
+        if (!Number.isNaN(value)) {
           rate += Math.abs(value);
         }
       }

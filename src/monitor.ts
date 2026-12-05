@@ -379,17 +379,28 @@ export class ResourceMonitor implements vscode.Disposable {
     switch (section) {
       case 'cpu': {
         const cpu = this.provider.sampleCpu();
-        return cpu ? this.apply(section, renderCpu(cpu, ctx, withTooltip), now) : this.hide(section);
+        if (cpu) {
+          this.apply(section, renderCpu(cpu, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'freq': {
         const info = this.provider.sampleFreqOrLoad();
-        return info ? this.apply(section, renderFreqOrLoad(info, ctx, withTooltip), now) : this.hide(section);
+        if (info) {
+          this.apply(section, renderFreqOrLoad(info, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'temp': {
         // Accept the reading requested ahead of this read; without one, request a pass for the next read.
         const temp = this.provider.sampleTemp(interval / 2);
         if (!temp) {
-          return this.hide(section);
+          this.hide(section);
+          break;
         }
         if (this.config.tooltipMode === 'Live' && !force && temp.sampleSeq !== undefined && temp.sampleSeq === this.tempTooltipSeq) {
           withTooltip = false; // same reading as the current tooltip
@@ -399,18 +410,30 @@ export class ResourceMonitor implements vscode.Disposable {
         }
         // The tooltip shows when the sensors were read, which can precede this read (cached reading).
         const tempCtx = temp.ageMs ? this.context(now - temp.ageMs, section) : ctx;
-        return this.apply(section, renderTemp(temp, tempCtx, withTooltip), now);
+        this.apply(section, renderTemp(temp, tempCtx, withTooltip), now);
+        break;
       }
       case 'mem': {
         const mem = this.provider.sampleMemory();
-        return mem ? this.apply(section, renderMemory(mem, ctx, withTooltip), now) : this.hide(section);
+        if (mem) {
+          this.apply(section, renderMemory(mem, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'battery': {
         const battery = this.provider.sampleBattery();
-        return battery ? this.apply(section, renderBattery(battery, ctx, withTooltip), now) : this.hide(section);
+        if (battery) {
+          this.apply(section, renderBattery(battery, ctx, withTooltip), now);
+        } else {
+          this.hide(section);
+        }
+        break;
       }
       case 'disk':
-        return this.readDisk(withTooltip);
+        this.readDisk(withTooltip);
+        break;
     }
   }
 

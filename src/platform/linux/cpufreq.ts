@@ -47,7 +47,7 @@ export class CpuFreqProvider {
     let maxCoreIndex = -1;
     for (const entry of listDir(basePath)) {
       const match = /^cpu(\d+)$/.exec(entry);
-      if (match && match[1]) {
+      if (match?.[1]) {
         const policyDir = realpath(path.join(basePath, entry, 'cpufreq'));
         if (policyDir === null) {
           continue;
@@ -107,7 +107,7 @@ export class CpuFreqProvider {
     for (const { coreIndexes, freq } of this.policies) {
       // NaN when the cores are offline, sleeping, or parked (ENOENT): ignored for this tick
       const khz = freq.readInt();
-      if (!isNaN(khz) && khz > 0) {
+      if (!Number.isNaN(khz) && khz > 0) {
         const hz = khz * 1000;
         for (const coreIndex of coreIndexes) {
           perCoreHz[coreIndex] = hz;

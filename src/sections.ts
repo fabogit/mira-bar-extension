@@ -103,13 +103,13 @@ export function renderCpu(cpu: CpuUsageInfo, ctx: RenderContext, withTooltip: bo
 
   // Summary table in the same style as the other sections: overall load, then per cluster.
   const summaryRows: string[][] = [['Overall', barCell(cpu.overallPercent)]];
-  const hasCoreTypes = Boolean(cpu.coreTypes && cpu.coreTypes.length === coreCount);
-  if (hasCoreTypes) {
+  const coreTypes = cpu.coreTypes?.length === coreCount ? cpu.coreTypes : undefined;
+  if (coreTypes) {
     for (const [type, label] of [
       ['P', 'Performance'],
       ['E', 'Efficiency'],
     ] as const) {
-      const values = cpu.perCorePercent.filter((_, idx) => cpu.coreTypes![idx] === type);
+      const values = cpu.perCorePercent.filter((_, idx) => coreTypes[idx] === type);
       if (values.length > 0) {
         summaryRows.push([label, barCell(values.reduce((a, b) => a + b, 0) / values.length)]);
       }
@@ -127,11 +127,11 @@ export function renderCpu(cpu: CpuUsageInfo, ctx: RenderContext, withTooltip: bo
   lines.push('');
 
   const isTable = ctx.config.cpuTooltipLayout === 'Table';
-  if (hasCoreTypes) {
+  if (coreTypes) {
     const pCores: CoreLoad[] = [];
     const eCores: CoreLoad[] = [];
     cpu.perCorePercent.forEach((pct, idx) => {
-      if (cpu.coreTypes![idx] === 'P') {
+      if (coreTypes[idx] === 'P') {
         pCores.push({ label: `P${idx}`, pct });
       } else {
         eCores.push({ label: `E${idx}`, pct });
@@ -417,8 +417,9 @@ export function renderDisk(disks: DiskDriveInfo[], ctx: RenderContext, withToolt
     }
   };
   let display: string;
-  if (disks.length === 1) {
-    display = metric(disks[0]!);
+  const [only] = disks;
+  if (only !== undefined && disks.length === 1) {
+    display = metric(only);
   } else if (config.diskMultiDisplay === 'MostFull') {
     const worst = disks.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
     display = `${shortDiskName(worst.mountPath)}: ${metric(worst)}`;

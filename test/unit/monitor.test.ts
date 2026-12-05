@@ -329,7 +329,10 @@ test('temperature refreshed ahead of each read, not after a forced read nor belo
     const { provider, reads, elapsed } = fakeProvider();
     provider.requestTempRefresh = () => refreshes.push(elapsed());
     const sampleTemp = provider.sampleTemp;
-    provider.sampleTemp = (maxAgeMs) => (maxAges.push(maxAgeMs), sampleTemp(maxAgeMs));
+    provider.sampleTemp = (maxAgeMs) => {
+      maxAges.push(maxAgeMs);
+      return sampleTemp(maxAgeMs);
+    };
     steps(start(provider, config));
     return { reads: reads.temp, refreshes, maxAges: [...new Set(maxAges)] };
   };

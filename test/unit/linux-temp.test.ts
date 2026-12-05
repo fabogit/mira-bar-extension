@@ -140,7 +140,7 @@ describe('laptop tree: CPU, NVMe, RAM, Wi-Fi, battery', () => {
   test('tooltip rows, limits and above-max note', () => {
     // Tooltip: CPU limit, a dash for sensors without limits, the note for readings above max.
     const tooltip = renderTemp({ ...cpu!, sensors: components.latest()!.sensors }, { config, updatedAt: '12:00:00' }, true).tooltip!;
-    const line = (label: string): string => tooltip.split('\n').find((l) => l.startsWith(label + ' '))!;
+    const line = (label: string): string => tooltip.split('\n').find((l) => l.startsWith(`${label} `))!;
     assert.match(line('CPU Package'), /52\.0 °C │ 105 °C$/);
     assert.match(line('NVMe nvme0'), /27\.9 °C │\s+80 °C$/);
     assert.match(line('Wi-Fi'), /44\.0 °C │\s+—$/);

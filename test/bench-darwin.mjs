@@ -309,5 +309,5 @@ if (fs.existsSync(extFile)) {
 }
 
 if (JSON_OUT) {
-  console.log('\n' + JSON.stringify({ share: SHARE, results, temp, battery }, null, 2));
+  console.log(`\n${JSON.stringify({ share: SHARE, results, temp, battery }, null, 2)}`);
 }

@@ -572,5 +572,5 @@ if (extData && extData.platform === 'linux') {
 
 if (JSON_OUT) {
   delete components.comp;
-  console.log('\n' + JSON.stringify({ share: SHARE, hot, components, paced, spaced, batteryAhead, proposed }, null, 2));
+  console.log(`\n${JSON.stringify({ share: SHARE, hot, components, paced, spaced, batteryAhead, proposed }, null, 2)}`);
 }

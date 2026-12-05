@@ -47,7 +47,7 @@ const gear = () => live().find((i) => i.text === '$(settings-gear)');
 const row = (label) => {
   const line = gear()
     .tooltip.value.split('\n')
-    .find((l) => l.startsWith(label + ' ') && l.includes('│'));
+    .find((l) => l.startsWith(`${label} `) && l.includes('│'));
   const [, shown, bar, tooltip] = line.split('│').map((c) => c.trim());
   return { shown, bar, tooltip };
 };
@@ -403,7 +403,7 @@ test('settings scopes', async () => {
   assert.deepEqual(Object.keys(s.workspaceCfg), [], 'workspace values reset');
   assert.deepEqual(Object.keys(s.cfg), [], 'user values reset');
   const error = s.posted.find((m) => m.type === 'error');
-  assert.ok(error && error.message.includes('mirabar.alignment (workspace folder)'), `remaining value reported: ${error?.message}`);
+  assert.ok(error?.message.includes('mirabar.alignment (workspace folder)'), `remaining value reported: ${error?.message}`);
   assert.ok(!s.posted.some((m) => m.type === 'saved'), 'no "Saved" when a value remains');
   delete s.folderCfg.alignment;
   await setCfg({ 'show.disk': true });
@@ -493,7 +493,15 @@ test('component sensors applied live', { skip: process.platform !== 'linux' && '
     s.cmds['mirabar.refresh'](); // shows it
   };
   // Each click shows the pass the previous one started, so the rows change within a few clicks.
-  const rowsAfterClicks = (n, what) => until(() => (s.cmds['mirabar.refresh'](), componentRows() === n), what, 100);
+  const rowsAfterClicks = (n, what) =>
+    until(
+      () => {
+        s.cmds['mirabar.refresh']();
+        return componentRows() === n;
+      },
+      what,
+      100
+    );
   await readTwice();
   const before = componentRows();
   await setCfg({ 'temperature.componentSensors': 'off' });

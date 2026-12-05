@@ -41,7 +41,7 @@ function textNames(platform: NodeJS.Platform): Record<TooltipSection, string> {
   for (const section of TOOLTIP_SECTIONS) {
     const name = names[section];
     if (/^[A-Z][a-z]/.test(name)) {
-      names[section] = name[0]!.toLowerCase() + name.slice(1);
+      names[section] = name.charAt(0).toLowerCase() + name.slice(1);
     }
   }
   return names;

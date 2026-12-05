@@ -56,7 +56,9 @@ function writeStat(root: string, cores: (Jiffies | undefined)[]): void {
   const lines: string[] = [];
   cores.forEach((core, i) => {
     if (core) {
-      core.forEach((v, j) => (sum[j] = (sum[j] ?? 0) + v));
+      for (const [j, v] of core.entries()) {
+        sum[j] = (sum[j] ?? 0) + v;
+      }
       lines.push(`cpu${i} ${core.join(' ')} 0 0`);
     }
   });
@@ -65,7 +67,9 @@ function writeStat(root: string, cores: (Jiffies | undefined)[]): void {
 
 /** Adds `delta` to each counter of `core`, in place. */
 function add(core: Jiffies, delta: Jiffies): void {
-  delta.forEach((v, j) => (core[j] = (core[j] ?? 0) + v));
+  for (const [j, v] of delta.entries()) {
+    core[j] = (core[j] ?? 0) + v;
+  }
 }
 
 describe('CpuProvider (/proc/stat)', () => {
@@ -161,7 +165,9 @@ describe('CpuFreqProvider (cpufreq)', () => {
   test('parked cores and bad values read 0 Hz, left out of average and peak', () => {
     const sys = tree();
     const khz = [2_000_000, 3_000_000, 0, 'garbage', -400_000, '<unknown>'];
-    khz.forEach((value, core) => cpufreqCore(sys, core, value));
+    for (const [core, value] of khz.entries()) {
+      cpufreqCore(sys, core, value);
+    }
     cpufreqCore(sys, 6, 1_000_000);
     const freq = new CpuFreqProvider(sys);
     // Removed after discovery, before the first read (core parked: ENOENT).

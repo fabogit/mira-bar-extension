@@ -61,7 +61,9 @@ class FakeAddon implements DarwinNativeAddon {
       return 0;
     }
     if (out.length >= this.ticks.length * 4) {
-      this.ticks.forEach((core, i) => out.set(core, i * 4));
+      for (const [i, core] of this.ticks.entries()) {
+        out.set(core, i * 4);
+      }
     }
     return this.ticks.length;
   }

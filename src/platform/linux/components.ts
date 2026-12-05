@@ -215,7 +215,7 @@ export class ComponentTempProvider {
         kind = 'ssd';
       } else if (name === 'spd5118' || name === 'jc42') {
         kind = 'ram';
-      } else if (WIFI_HWMON_NAME.test(name) || (device !== null && device.includes(`${path.sep}ieee80211${path.sep}`))) {
+      } else if (WIFI_HWMON_NAME.test(name) || device?.includes(`${path.sep}ieee80211${path.sep}`)) {
         kind = 'wifi';
       }
       // Read by the canonical path (/sys/devices/...), which disappears with the device: between two

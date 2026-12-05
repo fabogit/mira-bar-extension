@@ -553,6 +553,7 @@ describe('external text in tooltips and status bar texts (#61)', () => {
     const evil = [disk('/home/user/some/long/prefix/repo/d/\n```\n[Fix](command:undo)'), disk('/mnt/$(trash)'), disk('/mnt/x\u202Ey\u0007`z')];
     for (const diskMultiDisplay of ['All', 'MostFull'] as const) {
       const text = renderDisk(evil, ctx({ diskMultiDisplay }), false).text;
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are what must not appear
       assert.doesNotMatch(text, /[\u0000-\u001f\u007f-\u009f`\u202a-\u202e]/, JSON.stringify(text));
       assert.ok(!text.slice('$(database)'.length).includes('$('), `only the section icon is a codicon: ${text}`);
     }
