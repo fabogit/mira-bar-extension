@@ -56,6 +56,28 @@ export function realpath(p: string): string | null {
   }
 }
 
+/**
+ * The entries of a class directory (`/sys/class/power_supply`, `/sys/class/hwmon`) with the targets of
+ * their links, as one string: it changes when a device is added, removed or replaced under the same
+ * name, since each entry is a link to its device. A readdir and one readlink per entry, far cheaper
+ * than resolving each canonical path ({@link realpath} checks every component of the path): the
+ * rescans compare it once a minute and run the full discovery only when it changed. An entry that is
+ * not a link (the mocked trees of the tests) counts by its name only.
+ */
+export function classLinks(dir: string): string {
+  return listDir(dir)
+    .map((entry) => {
+      let target = '';
+      try {
+        target = fs.readlinkSync(path.join(dir, entry));
+      } catch {
+        // not a link, or gone since the listing (the next comparison sees it missing)
+      }
+      return `${entry}\0${target}`;
+    })
+    .join('\n');
+}
+
 /** Whether a file exists: a stat, which neither reads the attribute nor reaches the device. */
 export function exists(file: string): boolean {
   return fs.existsSync(file);

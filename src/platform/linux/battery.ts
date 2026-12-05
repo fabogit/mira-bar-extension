@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import type { BatteryInfo } from '../../types.js';
-import { attribute, closeDropped, exists, isSystemBattery, listDir, realpath, SysfsAttribute } from './sysfs.js';
+import { attribute, classLinks, closeDropped, exists, isSystemBattery, listDir, realpath, SysfsAttribute } from './sysfs.js';
 import { monotonicNow, NEVER } from '../../clock.js';
 
 /**
@@ -71,13 +71,15 @@ function plausibleMinutes(minutes: number): number | null {
  *
  * Performance optimization:
  * - On desktop workstations and servers without battery hardware there is nothing to poll: the only
- *   cost is a rescan at most once a minute (a directory listing and each entry's `type`), which picks
+ *   cost is a rescan at most once a minute (a directory listing and each entry's link), which picks
  *   up a battery inserted or a driver loaded after activation.
  * - On laptops with multiple batteries, it calculates weighted capacity using
  *   energy or charge nodes to prevent asymmetric battery calculation errors.
  * - Which files exist is decided at discovery; samples only read them. Discovery runs again once a
- *   minute (#64): with the same batteries, identified by their canonical path, their open files are
- *   kept; when the set changes, the list is rebuilt and the files of the batteries gone are closed.
+ *   minute (#64), in full only when the power_supply entries or their links changed (a readdir and a
+ *   readlink per entry otherwise): with the same batteries, identified by their canonical path, their
+ *   open files are kept; when the set changes, the list is rebuilt and the files of the batteries gone
+ *   are closed.
  *
  * Time remaining, in order: the driver's `time_to_empty_now` / `time_to_full_now` (single battery),
  * else remaining energy over `power_now` or remaining charge over `current_now` (summed over batteries).
@@ -85,6 +87,8 @@ function plausibleMinutes(minutes: number): number | null {
 export class BatteryProvider {
   private batteries: readonly BatteryFiles[] = [];
   private lastDiscoveryAt = NEVER; // set by the scan in the constructor
+  /** {@link classLinks} of power_supply at the last complete scan, or `null`: the next rescan runs in full. */
+  private lastLinks: string | null = null;
 
   /**
    * Initializes the provider and checks for power supply hardware.
@@ -118,14 +122,34 @@ export class BatteryProvider {
   private discoverBatteries(): void {
     this.lastDiscoveryAt = this.now();
     const basePath = path.join(this.sysRoot, 'class', 'power_supply');
+    // Same entries linking to the same devices as at the last complete scan: nothing to do. The rescan
+    // runs on the extension host thread once a minute, and resolving each entry's canonical path and
+    // reading its `type` cost ~0.3 ms there (bench:linux, 6 entries), against a few µs for the links.
+    const links = classLinks(basePath);
+    if (links === this.lastLinks) {
+      return;
+    }
+    // Incomplete when an entry is caught between its link and its attributes (the kernel creates the
+    // class link first): then compared again at the next rescan, not trusted.
+    let complete = true;
     const dirs: string[] = [];
     for (const entry of listDir(basePath)) {
       const batDir = realpath(path.join(basePath, entry));
+      if (batDir === null || !exists(path.join(batDir, 'type'))) {
+        complete = false; // gone since the listing, or its attributes not created yet
+        continue;
+      }
+      if (!isSystemBattery(batDir)) {
+        continue;
+      }
       // A battery without `capacity` is not read (checked with a stat, as by attribute()).
-      if (batDir !== null && isSystemBattery(batDir) && exists(path.join(batDir, 'capacity'))) {
+      if (exists(path.join(batDir, 'capacity'))) {
         dirs.push(batDir);
+      } else {
+        complete = false;
       }
     }
+    this.lastLinks = complete ? links : null;
     if (dirs.join('\0') === this.batteries.map((bat) => bat.dir).join('\0')) {
       return; // same batteries, in the same order
     }
@@ -170,6 +194,7 @@ export class BatteryProvider {
       attr.close();
     }
     this.batteries = [];
+    this.lastLinks = null; // a later read discovers again in full
   }
 
   /**
