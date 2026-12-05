@@ -47,7 +47,7 @@ const buildOptions = {
   external: ['vscode', '*.node'],
   format: 'cjs',
   platform: 'node',
-  target: 'node22',
+  target: 'node24',
   sourcemap: !isProduction,
   minify: isProduction,
   // Watch: the plugin above reports; esbuild's own log would print every error twice.
