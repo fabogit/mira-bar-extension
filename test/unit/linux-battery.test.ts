@@ -1,7 +1,8 @@
 // Linux battery time remaining against a mocked sysfs tree (#3): driver estimates, energy over power,
 // charge over current (signed or not), states without a time, zero or missing rates, implausible
 // values, several batteries, discovery (system batteries only, rescan while none is found, #45; rescan
-// once a minute, batteries added, removed or replaced, by canonical path, #64), and the tooltip row.
+// once a minute, batteries added, removed or replaced, by canonical path, #64; in full only when the
+// power_supply links change), and the tooltip row.
 //
 // Usage (any OS):  pnpm test
 import assert from 'node:assert/strict';
@@ -182,6 +183,47 @@ test('tooltip row and icon', () => {
   const notCharging = provider.sample()!;
   assert.match(row(notCharging), /Not charging\s+│ AC Connected/);
   assert.ok(renderBattery(notCharging, ctx, false).text.startsWith('$(plug)'), 'not charging: plug icon, not the battery');
+});
+
+test('rescan in full only when the power_supply links change', () => {
+  // The rescan of #64 runs on the extension host thread once a minute: with the same entries linking to
+  // the same devices it stops after the readdir and readlinks. Shown with a change only a full scan
+  // sees (no driver makes it without registering the device again, which changes the link).
+  let now = 1_000_000;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirabar-sysfs-'));
+  roots.push(root);
+  const bat0 = linkedBattery(root, 'BAT0', 'LNXSYSTM:00/PNP0C0A:00', capacityOnly('Discharging', 80));
+  const provider = new BatteryProvider(root, () => now);
+  assert.equal(provider.sample()?.percent, 80);
+  fs.writeFileSync(path.join(bat0, 'type'), 'UPS\n');
+  now += 60_000;
+  assert.equal(provider.sample()?.percent, 80, 'links unchanged: not scanned again');
+  linkedBattery(root, 'hidpp_battery_0', 'pci0000:00/usb1/1-2', { scope: 'Device', status: 'Discharging', capacity: 5 });
+  now += 60_000;
+  assert.equal(provider.isAvailable, false, 'an entry added: full scan, which no longer takes BAT0');
+  provider.dispose();
+});
+
+test('an entry caught before its attributes is scanned again at the next rescan', () => {
+  // The kernel creates the class link before the device's attributes: a scan in between sees no
+  // `type` (or a battery without `capacity` yet) and must not take the links as settled.
+  let now = 1_000_000;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mirabar-sysfs-'));
+  roots.push(root);
+  linkedBattery(root, 'ACAD', 'pci0000:00/ACPI0003:00', { type: 'Mains', online: 1 });
+  const provider = new BatteryProvider(root, () => now);
+  const dir = path.join(root, 'devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.symlinkSync(dir, path.join(root, 'class/power_supply/BAT0'));
+  now += 60_000;
+  assert.equal(provider.isAvailable, false, 'no attributes yet');
+  fs.writeFileSync(path.join(dir, 'type'), 'Battery\n');
+  now += 60_000;
+  assert.equal(provider.isAvailable, false, '`type` but no `capacity` yet');
+  fs.writeFileSync(path.join(dir, 'capacity'), '64\n');
+  now += 60_000;
+  assert.equal(provider.sample()?.percent, 64, 'found with the links unchanged');
+  provider.dispose();
 });
 
 /**
