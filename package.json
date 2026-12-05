@@ -9,6 +9,7 @@
     "node": ">=24"
   },
   "license": "MIT",
+  "packageManager": "pnpm@11.29.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/fabogit/mira-bar-extension.git"
