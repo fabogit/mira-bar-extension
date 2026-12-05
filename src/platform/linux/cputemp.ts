@@ -156,12 +156,13 @@ export class CpuTempProvider {
     const thermalZonePath = zoneDir === null ? null : path.join(zoneDir, 'temp');
     if (zoneDir !== null && thermalZonePath !== null && exists(thermalZonePath)) {
       const type = path.join(zoneDir, 'type');
+      const crit = criticalTripPoint(zoneDir);
       const sensor: DiscoveredSensor = {
         input: new SysfsAttribute(thermalZonePath, sameText(type)),
         key: sensorKey(thermalZonePath, type),
         sensorName: 'acpi',
         sensorLabel: 'thermal_zone0',
-        critCelsius: criticalTripPoint(zoneDir),
+        ...(crit !== undefined && { critCelsius: crit }),
       };
       return { sensor, complete };
     }
@@ -286,13 +287,15 @@ function findTempInHwmon(dirPath: string, sensorName: string): DiscoveredSensor 
   const rawLabel = readText(path.join(dirPath, targetFile.replace('_input', '_label')));
 
   const input = path.join(dirPath, targetFile);
+  const crit =
+    readLimit(path.join(dirPath, targetFile.replace('_input', '_crit'))) ??
+    readLimit(path.join(dirPath, targetFile.replace('_input', '_max')));
   return {
     input: new SysfsAttribute(input, sameText(path.join(dirPath, 'name'))),
     key: sensorKey(input, path.join(dirPath, 'name')),
     sensorName,
     sensorLabel: rawLabel || targetFile,
-    critCelsius: readLimit(path.join(dirPath, targetFile.replace('_input', '_crit')))
-      ?? readLimit(path.join(dirPath, targetFile.replace('_input', '_max'))),
+    ...(crit !== undefined && { critCelsius: crit }),
   };
 }
 

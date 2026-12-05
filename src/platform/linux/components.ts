@@ -39,8 +39,8 @@ interface ComponentSensor {
   limitsDir: string | null;
   /** Whether the limits were read: deferred to the first pass that finds the device awake. */
   limitsRead: boolean;
-  maxCelsius?: number;
-  critCelsius?: number;
+  maxCelsius?: number | undefined;
+  critCelsius?: number | undefined;
   /**
    * `power/runtime_status` files of the device and of its ancestors whose runtime PM was enabled at
    * scan time: the nodes that can be suspended (PCI function and port, SMBus/I2C controller).

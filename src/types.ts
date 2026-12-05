@@ -60,7 +60,7 @@ export interface CpuUsageInfo {
   /**
    * Optional classification for each core (e.g. 'P' for Performance or 'E' for Efficiency).
    */
-  coreTypes?: ('P' | 'E')[];
+  coreTypes?: ('P' | 'E')[] | undefined;
 }
 
 /**
@@ -119,10 +119,10 @@ export interface TempSensorReading {
   celsius: number | null;
 
   /** Upper operating threshold in °C (hwmon `temp*_max`), if exposed. */
-  maxCelsius?: number;
+  maxCelsius?: number | undefined;
 
   /** Critical threshold in °C (hwmon `temp*_crit`), if exposed. */
-  critCelsius?: number;
+  critCelsius?: number | undefined;
 }
 
 /**
@@ -138,31 +138,31 @@ export interface CpuTempInfo {
    * Linux: kernel driver or subsystem of the CPU sensor that discovery picked (e.g. 'k10temp', 'coretemp',
    * 'acpi'). Not rendered: it identifies the sensor in the smoke and integration output and in tests.
    */
-  sensorName?: string;
+  sensorName?: string | undefined;
 
   /** Linux: label of that sensor (e.g. 'Tctl', 'Package id 0'). Not rendered, as `sensorName`. */
-  sensorLabel?: string;
+  sensorLabel?: string | undefined;
 
   /** Peak die temperature recorded across all die thermal sensors in °C. */
-  peakCelsius?: number;
+  peakCelsius?: number | undefined;
 
   /** Temperature of the NAND flash storage controller in °C (if available). */
-  nandCelsius?: number;
+  nandCelsius?: number | undefined;
 
   /** Temperature of the battery cell in °C (if available). */
-  batteryCelsius?: number;
+  batteryCelsius?: number | undefined;
 
   /** Critical trip point of the CPU sensor in °C, when the kernel exposes one (Linux `temp*_crit`). */
-  critCelsius?: number;
+  critCelsius?: number | undefined;
 
   /** Other components with their own sensor (Linux hwmon and power_supply: SSD, RAM, Wi-Fi, battery). */
-  sensors?: TempSensorReading[];
+  sensors?: TempSensorReading[] | undefined;
 
   /** Sequence number of the sensor reading: it changes exactly when a new reading is taken. */
-  sampleSeq?: number;
+  sampleSeq?: number | undefined;
 
   /** Age of the reading in milliseconds when it was returned (readings may be cached). */
-  ageMs?: number;
+  ageMs?: number | undefined;
 }
 
 /**
@@ -212,32 +212,32 @@ export interface MemoryInfo {
   /**
    * Memory occupied by active application processes (optional, platform-specific).
    */
-  activeBytes?: number;
+  activeBytes?: number | undefined;
 
   /**
    * Wired memory that cannot be paged out to disk (e.g. kernel, drivers; optional).
    */
-  wiredBytes?: number;
+  wiredBytes?: number | undefined;
 
   /**
    * Memory compressed by the kernel virtual memory compressor (optional).
    */
-  compressedBytes?: number;
+  compressedBytes?: number | undefined;
 
   /**
    * Inactive/cached memory reclaimable by the system (optional).
    */
-  inactiveBytes?: number;
+  inactiveBytes?: number | undefined;
 
   /**
    * Memory pressure in percent (0..100; Darwin: 100 - kern.memorystatus_level; optional).
    */
-  pressurePercent?: number;
+  pressurePercent?: number | undefined;
 
   /**
    * Kernel memory pressure state (optional; Darwin: kern.memorystatus_vm_pressure_level).
    */
-  pressureLevel?: 'Normal' | 'Warning' | 'Critical';
+  pressureLevel?: 'Normal' | 'Warning' | 'Critical' | undefined;
 }
 
 /**
@@ -292,45 +292,45 @@ export interface BatteryInfo {
   /**
    * Estimated minutes until empty (when discharging) or full (when charging). -1 if calculating.
    */
-  timeRemainingMinutes?: number;
+  timeRemainingMinutes?: number | undefined;
 
   /**
    * Whether the battery is currently drawing charging current.
    */
-  isCharging?: boolean;
+  isCharging?: boolean | undefined;
 
   /**
    * Current residual capacity in mAh or mWh.
    */
-  currentCapacity?: number;
+  currentCapacity?: number | undefined;
 
   /**
    * Maximum full charge capacity in mAh or mWh.
    */
-  maxCapacity?: number;
+  maxCapacity?: number | undefined;
 
   /**
    * Nominal full charge capacity in mAh or mWh (optional; Darwin NominalChargeCapacity).
    */
-  nominalCapacity?: number;
+  nominalCapacity?: number | undefined;
 
   /**
    * Factory nominal design capacity in mAh or mWh.
    */
-  designCapacity?: number;
+  designCapacity?: number | undefined;
 
   /**
    * Battery health percentage: min(100, ((nominalCapacity ?? maxCapacity) / designCapacity) * 100).
    */
-  healthPercent?: number;
+  healthPercent?: number | undefined;
 
   /**
    * Number of completed full charge/discharge cycles.
    */
-  cycleCount?: number;
+  cycleCount?: number | undefined;
 
   /**
    * Capacity measurement unit ('mAh' or 'mWh').
    */
-  capacityUnit?: 'mAh' | 'mWh';
+  capacityUnit?: 'mAh' | 'mWh' | undefined;
 }

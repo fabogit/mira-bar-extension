@@ -162,14 +162,19 @@ export class BatteryProvider {
       if (!capacity) {
         continue; // removed since the stat above
       }
+      // An absent file leaves its property out (exactOptionalPropertyTypes): `attr && { key: attr }`.
+      const status = attribute(batDir, 'status', reuse);
+      const cycleCount = attribute(batDir, 'cycle_count', reuse);
+      const timeToEmpty = attribute(batDir, 'time_to_empty_now', reuse);
+      const timeToFull = attribute(batDir, 'time_to_full_now', reuse);
       found.push({
         dir: batDir,
         capacity,
-        status: attribute(batDir, 'status', reuse),
+        ...(status && { status }),
         ...(energyFiles(batDir, 'energy', 'power_now', 'mWh', reuse) ?? energyFiles(batDir, 'charge', 'current_now', 'mAh', reuse)),
-        cycleCount: attribute(batDir, 'cycle_count', reuse),
-        timeToEmpty: attribute(batDir, 'time_to_empty_now', reuse),
-        timeToFull: attribute(batDir, 'time_to_full_now', reuse),
+        ...(cycleCount && { cycleCount }),
+        ...(timeToEmpty && { timeToEmpty }),
+        ...(timeToFull && { timeToFull }),
       });
     }
 
@@ -367,7 +372,9 @@ function energyFiles(
   if (!energyNow || !energyFull) {
     return undefined;
   }
-  return { energyNow, energyFull, unit, energyDesign: attribute(dir, `${prefix}_full_design`, reuse), rate: attribute(dir, rate, reuse) };
+  const energyDesign = attribute(dir, `${prefix}_full_design`, reuse);
+  const rateFile = attribute(dir, rate, reuse);
+  return { energyNow, energyFull, unit, ...(energyDesign && { energyDesign }), ...(rateFile && { rate: rateFile }) };
 }
 
 /** The attributes of a battery. */

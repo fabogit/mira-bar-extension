@@ -24,11 +24,20 @@ import {
   type TooltipSection,
 } from '../../src/config.js';
 
-/** Settings per scope, as the mock keeps them (user, workspace, workspace folder). */
+/** The settings of one scope, as the mock keeps them: the keys these tests write are named, the others are free. */
+interface ScopeSettings {
+  statusBarMs?: unknown;
+  tooltipMs?: unknown;
+  allowFastRefresh?: unknown;
+  priority?: unknown;
+  [key: string]: unknown;
+}
+
+/** Settings per scope (user, workspace, workspace folder). */
 interface MockState {
-  cfg: Record<string, unknown>;
-  workspaceCfg: Record<string, unknown>;
-  folderCfg: Record<string, unknown>;
+  cfg: ScopeSettings;
+  workspaceCfg: ScopeSettings;
+  folderCfg: ScopeSettings;
 }
 const state = (vscode as unknown as { __state: MockState }).__state;
 

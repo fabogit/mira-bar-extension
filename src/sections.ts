@@ -36,7 +36,7 @@ export interface RenderContext {
   /** Time of the reading shown, already formatted (e.g. '16:15:27' or '16:15:27.4'). */
   updatedAt: string;
   /** Platform topology description (e.g. 'Apple M4 (4P + 6E)'), if any. */
-  topology?: string;
+  topology?: string | undefined;
 }
 
 /** Full section names, as in the settings panel ('freq' is system load on macOS, frequency on Linux). */

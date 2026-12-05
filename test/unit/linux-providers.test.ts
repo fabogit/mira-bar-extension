@@ -56,7 +56,7 @@ function writeStat(root: string, cores: (Jiffies | undefined)[]): void {
   const lines: string[] = [];
   cores.forEach((core, i) => {
     if (core) {
-      core.forEach((v, j) => (sum[j] += v));
+      core.forEach((v, j) => (sum[j] = (sum[j] ?? 0) + v));
       lines.push(`cpu${i} ${core.join(' ')} 0 0`);
     }
   });
@@ -65,7 +65,7 @@ function writeStat(root: string, cores: (Jiffies | undefined)[]): void {
 
 /** Adds `delta` to each counter of `core`, in place. */
 function add(core: Jiffies, delta: Jiffies): void {
-  delta.forEach((v, j) => (core[j] += v));
+  delta.forEach((v, j) => (core[j] = (core[j] ?? 0) + v));
 }
 
 describe('CpuProvider (/proc/stat)', () => {
