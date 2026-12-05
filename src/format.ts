@@ -171,12 +171,7 @@ export function renderCoreList(cores: CoreLoad[]): string[] {
  * @param rightCores - List of cores for the right column.
  * @returns Formatted Markdown code block lines.
  */
-export function renderMonospaceTable(
-  leftTitle: string,
-  rightTitle: string,
-  leftCores: CoreLoad[],
-  rightCores: CoreLoad[]
-): string[] {
+export function renderMonospaceTable(leftTitle: string, rightTitle: string, leftCores: CoreLoad[], rightCores: CoreLoad[]): string[] {
   const colWidth = 23;
   const maxRows = Math.max(leftCores.length, rightCores.length);
   const lines: string[] = ['```text'];
@@ -275,7 +270,7 @@ function fitCell(val: string, width: number, asPath = false): string {
   if (asPath) {
     return truncatePath(val, width);
   }
-  return width >= ELLIPSIS.length ?val.slice(0, width - ELLIPSIS.length) + ELLIPSIS : val.slice(0, width);
+  return width >= ELLIPSIS.length ? val.slice(0, width - ELLIPSIS.length) + ELLIPSIS : val.slice(0, width);
 }
 
 /**
@@ -286,10 +281,7 @@ function fitCell(val: string, width: number, asPath = false): string {
  * @param rows - 2D array of string cell values.
  * @returns Formatted Markdown code block lines.
  */
-export function renderDynamicAsciiTable(
-  columns: ColumnDef[],
-  rows: string[][]
-): string[] {
+export function renderDynamicAsciiTable(columns: ColumnDef[], rows: string[][]): string[] {
   // 1. Calculate optimal width for each column
   const colWidths = columns.map((col, cIdx) => {
     let maxLen = col.header.length;

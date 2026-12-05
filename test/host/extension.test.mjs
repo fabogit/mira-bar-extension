@@ -45,7 +45,9 @@ const item = (label) => live().find((i) => i.name === `MiraBar: ${label}`);
 const gear = () => live().find((i) => i.text === '$(settings-gear)');
 /** Row of the gear tooltip's section table: { shown, bar, tooltip } as displayed. */
 const row = (label) => {
-  const line = gear().tooltip.value.split('\n').find((l) => l.startsWith(label + ' ') && l.includes('│'));
+  const line = gear()
+    .tooltip.value.split('\n')
+    .find((l) => l.startsWith(label + ' ') && l.includes('│'));
   const [, shown, bar, tooltip] = line.split('│').map((c) => c.trim());
   return { shown, bar, tooltip };
 };
@@ -92,7 +94,14 @@ const send = async (panel, ...msgs) => {
 
 // Measured minimums of this host (they differ per platform, ADR-0010) and how the gear tooltip shows them.
 const MIN = config.measuredMinimums(process.platform);
-const LABELS = { cpu: 'CPU usage', freq: process.platform === 'darwin' ? 'System load' : 'CPU frequency', temp: 'Temperature', mem: 'Memory', battery: 'Battery', disk: 'Disk' };
+const LABELS = {
+  cpu: 'CPU usage',
+  freq: process.platform === 'darwin' ? 'System load' : 'CPU frequency',
+  temp: 'Temperature',
+  mem: 'Memory',
+  battery: 'Battery',
+  disk: 'Disk',
+};
 const duration = (ms) => (ms < 1000 ? `${ms} ms` : `${Number((ms / 1000).toFixed(1))} s`);
 /** Status bar cell for a stored value: raised to the minimum (flagged) when below it. */
 const barCell = (section, stored) => (stored < MIN[section] ? `${duration(MIN[section])} *` : duration(stored));
@@ -105,7 +114,11 @@ test('minimums per platform', (t) => {
   const linux = config.measuredMinimums('linux');
   for (const section of config.TOOLTIP_SECTIONS) {
     assert.ok(linux[section] >= 200 && linux[section] % 100 === 0, `linux ${section}: ${linux[section]} ms`);
-    assert.equal(config.measuredMinimums('win32')[section], Math.max(linux[section], config.measuredMinimums('darwin')[section]), `win32 ${section}: highest measured`);
+    assert.equal(
+      config.measuredMinimums('win32')[section],
+      Math.max(linux[section], config.measuredMinimums('darwin')[section]),
+      `win32 ${section}: highest measured`
+    );
     for (const platform of ['darwin', 'linux', 'win32']) {
       assert.equal(config.minStatusBarMs(section, true, platform), 200, `${platform} ${section} unlocked`);
       assert.equal(config.minStatusBarMs(section, false, platform), config.measuredMinimums(platform)[section]);
@@ -113,8 +126,10 @@ test('minimums per platform', (t) => {
   }
   assert.ok(linux.temp < 8400, 'linux temperature below the macOS minimum');
   for (const section of config.TOOLTIP_SECTIONS) {
-    assert.ok(config.DEFAULT_STATUS_BAR_MS[section] >= Math.max(...['darwin', 'linux', 'win32'].map((p) => config.measuredMinimums(p)[section])),
-      `default ${section} not below any platform's minimum`);
+    assert.ok(
+      config.DEFAULT_STATUS_BAR_MS[section] >= Math.max(...['darwin', 'linux', 'win32'].map((p) => config.measuredMinimums(p)[section])),
+      `default ${section} not below any platform's minimum`
+    );
   }
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).contributes.configuration.properties;
   assert.deepEqual(pkg['mirabar.statusBarMs'].default, config.DEFAULT_STATUS_BAR_MS, 'package.json statusBarMs default = config.ts');
@@ -143,7 +158,10 @@ test('settings validated on read', () => {
   config.getConfig();
   assert.equal(warnings.filter((w) => w.includes('mirabar.disk.format')).length, 1, `logged once: ${warnings.join(' / ')}`);
   assert.equal(warnings.filter((w) => w.includes('mirabar.disk.drives')).length, 2, 'each invalid value logged once');
-  assert.ok(warnings.some((w) => w === 'Setting mirabar.freq.unit: invalid value "THz", using "GHz"'), warnings.join(' / '));
+  assert.ok(
+    warnings.some((w) => w === 'Setting mirabar.freq.unit: invalid value "THz", using "GHz"'),
+    warnings.join(' / ')
+  );
   config.setConfigLog(undefined);
   s.cfg = {};
 });
@@ -170,13 +188,19 @@ test('frequency width per unit, panel per platform', (t) => {
   t.after(cleanupSections);
   const base = config.getConfig();
   for (const unit of ['GHz', 'MHz', 'KHz', 'Hz']) {
-    const text = (hz) => sections.renderFreqOrLoad({ kind: 'freq', data: { avgHz: hz, maxHz: hz, perCoreHz: [] } },
-      { config: { ...base, freqUnit: unit }, updatedAt: '00:00:00' }, false).text;
+    const text = (hz) =>
+      sections.renderFreqOrLoad(
+        { kind: 'freq', data: { avgHz: hz, maxHz: hz, perCoreHz: [] } },
+        { config: { ...base, freqUnit: unit }, updatedAt: '00:00:00' },
+        false
+      ).text;
     const widths = [400e6, 1.2e9, 4.5e9, 9.9e9].map((hz) => text(hz).length);
-    assert.ok(widths.every((w) => w === widths[0]), `${unit} text width stable: ${widths}`);
+    assert.ok(
+      widths.every((w) => w === widths[0]),
+      `${unit} text width stable: ${widths}`
+    );
   }
-  const battery = sections.renderBattery({ percent: 80, status: 'Discharging', cycleCount: 120 },
-    { config: base, updatedAt: '00:00:00' }, true).tooltip;
+  const battery = sections.renderBattery({ percent: 80, status: 'Discharging', cycleCount: 120 }, { config: base, updatedAt: '00:00:00' }, true).tooltip;
   assert.ok(battery.includes('120 cycles') && !battery.includes('Condition'), 'no battery condition no platform reports');
 
   const { module: page, cleanup: cleanupPage } = loadModule('src/settings/panel_html.ts', 'test-panel-html');
@@ -191,7 +215,7 @@ test('frequency width per unit, panel per platform', (t) => {
   assert.equal(labels(linux).freq, 'CPU frequency');
   assert.deepEqual(hiddenRows(darwin), ['linux hidden', 'darwin', 'linux hidden']);
   assert.deepEqual(hiddenRows(linux), ['linux', 'darwin hidden', 'linux']);
-  assert.deepEqual(hiddenRows(win32), ['linux hidden', 'darwin hidden', 'linux hidden'], 'win32 shows neither platform\'s rows');
+  assert.deepEqual(hiddenRows(win32), ['linux hidden', 'darwin hidden', 'linux hidden'], "win32 shows neither platform's rows");
   assert.ok(!/let platform/.test(linux), 'no hard-coded platform in the page');
   for (const unit of ['GHz', 'MHz', 'KHz', 'Hz', 'GB', 'MB', 'KB', 'B']) assert.ok(linux.includes(`<option value="${unit}">${unit}</option>`), unit);
 });
@@ -204,7 +228,10 @@ test('activation and gear tooltip', async () => {
   assert.ok(item('CPU usage')?.visible && item('Memory')?.visible, 'cpu and memory shown');
   const g = gear();
   assert.ok(g && g.command === 'mirabar.openSettings');
-  assert.ok(live().every((i) => i === g || i.priority > g.priority), 'gear after the metrics');
+  assert.ok(
+    live().every((i) => i === g || i.priority > g.priority),
+    'gear after the metrics'
+  );
   assert.deepEqual(row('CPU usage'), { shown: 'yes', bar: '2 s', tooltip: '5 s' });
   assert.deepEqual(row('Temperature'), { shown: 'yes', bar: '10 s', tooltip: '10 s' });
   assert.deepEqual([row('Battery').bar, row('Disk').bar, row('Disk').shown], ['10 s', '10 s', 'yes']);
@@ -262,10 +289,16 @@ test('settings and commands namespace', () => {
   for (const legacy of ['updatefrequencyms', 'refreshMs', 'refreshSeconds', 'allowFastBatteryDiskRefresh']) {
     assert.ok(!keys.includes(`mirabar.${legacy}`), `${legacy} not contributed`);
   }
-  assert.ok(keys.every((k) => k.startsWith('mirabar.')), 'every setting under mirabar.*');
+  assert.ok(
+    keys.every((k) => k.startsWith('mirabar.')),
+    'every setting under mirabar.*'
+  );
   const sensors = pkg.contributes.configuration.properties['mirabar.temperature.componentSensors'];
   assert.deepEqual([sensors.enum, sensors.default, sensors.enumDescriptions.length], [['awake', 'always', 'off'], 'awake', 3]);
-  assert.ok(pkg.contributes.commands.every((c) => c.command.startsWith('mirabar.') && c.category === 'MiraBar'), 'commands under mirabar.*, category MiraBar');
+  assert.ok(
+    pkg.contributes.commands.every((c) => c.command.startsWith('mirabar.') && c.category === 'MiraBar'),
+    'commands under mirabar.*, category MiraBar'
+  );
 });
 
 // Settings panel: single instance, CSP, validation, serialized messages.
@@ -298,15 +331,20 @@ test('settings panel', async () => {
 
   // A reset followed at once by an edit: the edit must apply after the reset (messages are serialized).
   s.cfg.priority = 50;
-  await send(panel,
+  await send(
+    panel,
     { type: 'reset' },
     { type: 'update', key: 'statusBarMs', value: { ...st.statusBarMs, cpu: 1500 } },
-    { type: 'update', key: 'tooltipMs', value: { ...st.tooltipMs, mem: 7000 } });
+    { type: 'update', key: 'tooltipMs', value: { ...st.tooltipMs, mem: 7000 } }
+  );
   assert.ok(!('priority' in s.cfg), 'reset applied');
   assert.equal(s.cfg.statusBarMs.cpu, 1500, 'edit after the reset kept');
   assert.equal(s.cfg.tooltipMs.mem, 7000, 'second edit kept');
-  assert.deepEqual(await write('tooltipMs', { cpu: 50, freq: 333.4, bogus: 1, disk: 99999999 }),
-    { cpu: 200, freq: 333, temp: 10000, mem: 5000, battery: 10000, disk: 3600000 }, 'tooltipMs clamped, whole ms');
+  assert.deepEqual(
+    await write('tooltipMs', { cpu: 50, freq: 333.4, bogus: 1, disk: 99999999 }),
+    { cpu: 200, freq: 333, temp: 10000, mem: 5000, battery: 10000, disk: 3600000 },
+    'tooltipMs clamped, whole ms'
+  );
   const applied = gearRewritten();
   await write('statusBarMs', { ...s.cfg.statusBarMs, temp: 300 });
   assert.equal(s.cfg.statusBarMs.temp, 300, 'stored below the minimum (applied on read)');
@@ -317,11 +355,13 @@ test('settings panel', async () => {
   assert.equal((await state())['temperature.componentSensors'], 'off', 'panel sees the stored value');
   const before = JSON.stringify(s.cfg);
   s.posted.length = 0;
-  await send(panel,
+  await send(
+    panel,
     { type: 'update', key: 'evil.key', value: 1 },
     { type: 'update', key: 'statusBarMs', value: 5 },
     { type: 'update', key: 'show.mem', value: 'yes' },
-    { type: 'update', key: 'temperature.componentSensors', value: 'sometimes' });
+    { type: 'update', key: 'temperature.componentSensors', value: 'sometimes' }
+  );
   assert.equal(JSON.stringify(s.cfg), before, 'invalid updates rejected');
   assert.equal(s.posted.filter((m) => m.type === 'error').length, 4);
   const itemsBefore = s.items.length;
@@ -443,8 +483,10 @@ test('component sensors applied live', { skip: process.platform !== 'linux' && '
     t.skip('no temperature sensor here');
     return;
   }
-  const componentRows = () => item('Temperature').tooltip.value.split('\n')
-    .filter((l) => /^(NVMe|RAM DIMM|Wi-Fi|Battery)/.test(l)).length;
+  const componentRows = () =>
+    item('Temperature')
+      .tooltip.value.split('\n')
+      .filter((l) => /^(NVMe|RAM DIMM|Wi-Fi|Battery)/.test(l)).length;
   const readTwice = async () => {
     s.cmds['mirabar.refresh'](); // starts a pass
     await sleep(300);
@@ -469,8 +511,21 @@ test('hidden sections', async () => {
   await setCfg({ 'show.mem': undefined });
   assert.ok(item('Memory').visible, 'shown again');
   await setCfg({ 'show.cpuusage': false, 'show.cpufreq': false, 'show.cputemp': false, 'show.mem': false, 'show.battery': false, 'show.disk': false });
-  assert.deepEqual(live().filter((i) => i.visible).map((i) => i.name), ['MiraBar Settings'], 'only the gear shown');
-  await setCfg({ 'show.cpuusage': undefined, 'show.cpufreq': undefined, 'show.cputemp': undefined, 'show.mem': undefined, 'show.battery': undefined, 'show.disk': true });
+  assert.deepEqual(
+    live()
+      .filter((i) => i.visible)
+      .map((i) => i.name),
+    ['MiraBar Settings'],
+    'only the gear shown'
+  );
+  await setCfg({
+    'show.cpuusage': undefined,
+    'show.cpufreq': undefined,
+    'show.cputemp': undefined,
+    'show.mem': undefined,
+    'show.battery': undefined,
+    'show.disk': true,
+  });
 });
 
 // Disk: a hung statfs neither blocks the other sections nor piles up; new paths recover; stale result
@@ -508,7 +563,9 @@ test('placement and order', async () => {
   assert.equal(live().length, 7, `live widgets: ${live().length}`);
   s.cfg.order = ['mem', 'cpu'];
   await configChange();
-  const names = live().sort((a, b) => b.priority - a.priority).map((i) => i.name);
+  const names = live()
+    .sort((a, b) => b.priority - a.priority)
+    .map((i) => i.name);
   assert.deepEqual(names.slice(0, 2), ['MiraBar: Memory', 'MiraBar: CPU usage']);
   assert.equal(names.at(-1), 'MiraBar Settings');
   await setCfg({ order: undefined, alignment: undefined, priority: undefined });

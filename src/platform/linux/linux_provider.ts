@@ -1,11 +1,4 @@
-import type {
-  BatteryInfo,
-  ComponentSensorsMode,
-  CpuTempInfo,
-  CpuUsageInfo,
-  FreqOrLoadInfo,
-  MemoryInfo,
-} from '../../types.js';
+import type { BatteryInfo, ComponentSensorsMode, CpuTempInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo } from '../../types.js';
 import type { TelemetryPlatformProvider } from '../interface.js';
 import { BatteryProvider } from './battery.js';
 import { ComponentTempProvider } from './components.js';

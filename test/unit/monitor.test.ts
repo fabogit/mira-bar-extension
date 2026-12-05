@@ -82,8 +82,7 @@ function advance(ms: number): void {
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 /** Times from `from` to `to`, `step` apart. */
-const times = (from: number, to: number, step: number): number[] =>
-  Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+const times = (from: number, to: number, step: number): number[] => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 
 /** The live status bar item of a section. */
 function item(label: string): MockItem {
@@ -154,7 +153,11 @@ type Intervals = Partial<Record<TooltipSection, number>>;
 /** The default configuration with only the `show` sections visible, no gear widget, and the given intervals. */
 function cfg(
   show: TooltipSection[],
-  { statusBarMs = {}, tooltipMs = {}, ...rest }: Omit<Partial<MiraBarConfig>, 'statusBarMs' | 'tooltipMs'> & { statusBarMs?: Intervals; tooltipMs?: Intervals } = {}
+  {
+    statusBarMs = {},
+    tooltipMs = {},
+    ...rest
+  }: Omit<Partial<MiraBarConfig>, 'statusBarMs' | 'tooltipMs'> & { statusBarMs?: Intervals; tooltipMs?: Intervals } = {}
 ): MiraBarConfig {
   const base = getConfig();
   return {
@@ -335,8 +338,11 @@ test('temperature refreshed ahead of each read, not after a forced read nor belo
     monitor.refresh(); // a click reads at once, without a refresh ahead
     advance(4000);
   });
-  assert.deepEqual(refreshed, { reads: [0, 500, 2500, 4500], refreshes: [2400, 4400], maxAges: [1000] },
-    'one refresh 100 ms before each scheduled read; cached readings up to half the interval');
+  assert.deepEqual(
+    refreshed,
+    { reads: [0, 500, 2500, 4500], refreshes: [2400, 4400], maxAges: [1000] },
+    'one refresh 100 ms before each scheduled read; cached readings up to half the interval'
+  );
   assert.deepEqual(run(cfg(['temp'], { statusBarMs: { temp: 300 } }), () => advance(1200)).refreshes, [], 'none below 400 ms');
   assert.deepEqual(run(cfg(['cpu'], { statusBarMs: { temp: 2000 } }), () => advance(4000)).refreshes, [], 'none while hidden');
 });
@@ -390,7 +396,11 @@ test('disk: a hung sample neither blocks the other sections nor piles up; new pa
   assert.ok(diskItem.visible && diskItem.text.includes('40.0% free'), 'last disk value kept');
 
   monitor.applyConfig({ ...config, diskDrives: ['/data'] });
-  assert.deepEqual(requests.map((r) => r.drives), [[], [], ['/data']], 'new paths sampled while the old request hangs');
+  assert.deepEqual(
+    requests.map((r) => r.drives),
+    [[], [], ['/data']],
+    'new paths sampled while the old request hangs'
+  );
   monitor.applyConfig({ ...config, diskDrives: ['/backup'] });
   assert.equal(requests.length, 3, 'two requests in flight: no third one');
 

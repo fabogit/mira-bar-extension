@@ -28,7 +28,7 @@ export class CpuFreqProvider {
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {
     this.discoverCores();
   }
@@ -70,12 +70,18 @@ export class CpuFreqProvider {
 
     this.policies = [...byPolicy.values()];
     this.maxCoreIndex = maxCoreIndex;
-    closeDropped(previous.map((p) => p.freq), this.policies.map((p) => p.freq));
+    closeDropped(
+      previous.map((p) => p.freq),
+      this.policies.map((p) => p.freq)
+    );
   }
 
   /** Closes the open cpufreq files. */
   public dispose(): void {
-    closeDropped(this.policies.map((p) => p.freq), []);
+    closeDropped(
+      this.policies.map((p) => p.freq),
+      []
+    );
     this.policies = [];
   }
 

@@ -112,8 +112,7 @@ const ADDON_FUNCTIONS = [
 
 /** Whether a loaded module exports every addon function (their signatures cannot be checked). */
 function isDarwinNativeAddon(value: unknown): value is DarwinNativeAddon {
-  return typeof value === 'object' && value !== null &&
-    ADDON_FUNCTIONS.every((name) => typeof (value as Record<string, unknown>)[name] === 'function');
+  return typeof value === 'object' && value !== null && ADDON_FUNCTIONS.every((name) => typeof (value as Record<string, unknown>)[name] === 'function');
 }
 
 let cachedAddon: DarwinNativeAddon | null = null;

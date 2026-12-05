@@ -1,11 +1,5 @@
 import * as os from 'node:os';
-import type {
-  BatteryInfo,
-  CpuTempInfo,
-  CpuUsageInfo,
-  FreqOrLoadInfo,
-  MemoryInfo,
-} from '../../types.js';
+import type { BatteryInfo, CpuTempInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo } from '../../types.js';
 import type { PlatformLogger, TelemetryPlatformProvider } from '../interface.js';
 import { describeError, loadDarwinNativeAddon, type DarwinNativeAddon } from './native_loader.js';
 import { monotonicNow } from '../../clock.js';
@@ -75,7 +69,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
   constructor(
     log: PlatformLogger,
     addon: DarwinNativeAddon | null = loadDarwinNativeAddon(log),
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {
     let topology: CpuTopology | null = null;
     if (addon) {
@@ -209,9 +203,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
         totalActiveDelta += activeDelta;
         totalAllDelta += coreTotalDelta;
 
-        perCorePercent[i] = coreTotalDelta > 0
-          ? Math.max(0, Math.min(100, (activeDelta / coreTotalDelta) * 100))
-          : 0;
+        perCorePercent[i] = coreTotalDelta > 0 ? Math.max(0, Math.min(100, (activeDelta / coreTotalDelta) * 100)) : 0;
       }
 
       if (totalAllDelta < cores * MIN_TICKS_PER_CORE) {
@@ -267,7 +259,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
       const cur = currentTicks[i]!;
       const prev = this.prevFallbackTicks[i]!;
 
-      const activeDelta = Math.max(0, (cur.user - prev.user) + (cur.system - prev.system) + (cur.nice - prev.nice));
+      const activeDelta = Math.max(0, cur.user - prev.user + (cur.system - prev.system) + (cur.nice - prev.nice));
       const idleDelta = Math.max(0, cur.idle - prev.idle);
       const coreTotal = activeDelta + idleDelta;
 
@@ -350,9 +342,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
       const stats = this.nativeAddon.getMemoryStats();
       if (stats && stats.totalBytes > 0) {
         const usedPercent = (stats.usedBytes / stats.totalBytes) * 100;
-        const swapUsedPercent = stats.swapTotalBytes > 0
-          ? (stats.swapUsedBytes / stats.swapTotalBytes) * 100
-          : 0;
+        const swapUsedPercent = stats.swapTotalBytes > 0 ? (stats.swapUsedBytes / stats.swapTotalBytes) * 100 : 0;
 
         return {
           totalBytes: stats.totalBytes,

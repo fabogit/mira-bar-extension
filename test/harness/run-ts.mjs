@@ -20,7 +20,13 @@ for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('-')) {
     options.push(arg);
   } else if (fs.statSync(arg, { throwIfNoEntry: false })?.isDirectory()) {
-    entries.push(...fs.readdirSync(arg).filter((f) => TEST_FILE.test(f)).sort().map((f) => path.join(arg, f)));
+    entries.push(
+      ...fs
+        .readdirSync(arg)
+        .filter((f) => TEST_FILE.test(f))
+        .sort()
+        .map((f) => path.join(arg, f))
+    );
   } else {
     entries.push(arg);
   }
@@ -46,7 +52,10 @@ try {
       continue;
     }
     // One bundle per entry (dist/test-unit-linux-temp.test.cjs): parallel runs never share a file.
-    const name = `test-${rel.replace(/\.ts$/, '').replaceAll(path.sep, '-').replace(/^test-/, '')}`;
+    const name = `test-${rel
+      .replace(/\.ts$/, '')
+      .replaceAll(path.sep, '-')
+      .replace(/^test-/, '')}`;
     const file = bundle({ entry: rel, name });
     bundles.push(file);
     files.push(file);

@@ -1,11 +1,4 @@
-import type {
-  BatteryInfo,
-  ComponentSensorsMode,
-  CpuTempInfo,
-  CpuUsageInfo,
-  FreqOrLoadInfo,
-  MemoryInfo,
-} from '../types.js';
+import type { BatteryInfo, ComponentSensorsMode, CpuTempInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo } from '../types.js';
 
 /**
  * Where providers report problems that do not stop them (e.g. the native addon failing to load): the

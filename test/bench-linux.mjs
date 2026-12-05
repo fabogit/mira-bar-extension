@@ -168,7 +168,7 @@ const wallBuf = new Float64Array(1 << 21);
 async function measureLoop(name, fn, isAsync = false, windowMs = WINDOW_MS) {
   // Warm-up for one window: V8 compiles and optimizes the read path, so the retained heap below shows
   // what the reads keep, not the one-off code and type feedback.
-  for (const t0 = performance.now(); performance.now() - t0 < windowMs;) {
+  for (const t0 = performance.now(); performance.now() - t0 < windowMs; ) {
     await (isAsync ? fn() : Promise.resolve(fn()));
   }
   const endHeap = heapWindow();
@@ -256,7 +256,7 @@ async function measurePaced(sources, durationMs, intervalMs) {
     heap: {
       allocatedBytesPerTick: heap.allocatedBytes / ticks,
       gcsPerMinute: (heap.gcs * 60) / elapsedS,
-      gcPauseMsPerMinute: (heap.gcPauseUs / 1000 * 60) / elapsedS,
+      gcPauseMsPerMinute: ((heap.gcPauseUs / 1000) * 60) / elapsedS,
       gcLoadPercentOfCore: (heap.gcPauseUs / 1000 / (elapsedS * 1000)) * 100,
       heapMinMB: Math.min(...used) / 1048576,
       heapMaxMB: Math.max(...used) / 1048576,
@@ -356,7 +356,12 @@ const floorMs = (costUs) => costUs / 1000 / SHARE;
 const loopCostUs = (r) => (r.systemCpuUs - r.processCpuUs > r.systemNoiseUs ? r.systemCpuUs : r.processCpuUs);
 
 console.log(`bench-linux: ${os.cpus()[0]?.model ?? 'unknown CPU'}, ${os.cpus().length} threads, kernel ${os.release()}, node ${process.version}`);
-console.log(`Load average ${os.loadavg().map((l) => l.toFixed(2)).join(' ')} (close heavy apps for a stable baseline)`);
+console.log(
+  `Load average ${os
+    .loadavg()
+    .map((l) => l.toFixed(2))
+    .join(' ')} (close heavy apps for a stable baseline)`
+);
 console.log(`Budget: ${(SLA_CORE_FRACTION * 100).toFixed(1)}% of one core; minimum = interval at which one section alone uses it\n`);
 
 const cpu = new P.CpuProvider();
@@ -409,8 +414,8 @@ console.table(
   [...SOURCES.map(([key]) => hot[key]), components.loop].map((r) => ({
     source: r.name,
     'wall µs median': fmt(r.wall.median),
-    'p95': fmt(r.wall.p95),
-    'max': fmt(r.wall.max),
+    p95: fmt(r.wall.p95),
+    max: fmt(r.wall.max),
     'process CPU µs': fmt(r.processCpuUs),
     'of which kernel': fmt(r.processKernelUs),
     'system CPU µs': `${fmt(r.systemCpuUs)} ± ${fmt(r.systemNoiseUs)}`,
@@ -424,8 +429,8 @@ const timing = (title, run) => {
     Object.entries(run.sources).map(([key, r]) => ({
       source: NAMES[key],
       'wall µs median': fmt(r.wall.median),
-      'p95': fmt(r.wall.p95),
-      'max': fmt(r.wall.max),
+      p95: fmt(r.wall.p95),
+      max: fmt(r.wall.max),
       'process CPU µs': fmt(r.processCpuUs),
       [`thread blocked < ${SLA_US} µs (p95)`]: key === 'components' || key === 'disk' ? 'off-thread' : r.wall.p95 <= SLA_US ? 'yes' : 'NO',
     }))
@@ -443,8 +448,8 @@ if (batteryAhead) {
     ].map(([mode, r]) => ({
       mode: `${mode}, ${r.reads} reads`,
       'blocked µs median': fmt(r.blocked.median),
-      'p95': fmt(r.blocked.p95),
-      'max': fmt(r.blocked.max),
+      p95: fmt(r.blocked.p95),
+      max: fmt(r.blocked.max),
       'longest stall µs p95': fmt(r.stall.p95),
       'process CPU µs': fmt(r.processCpuUs),
       [`blocked < ${SLA_US} µs (p95)`]: r.blocked.p95 <= SLA_US ? 'yes' : 'NO',
@@ -474,14 +479,16 @@ console.table([
 ]);
 if (c.files.length) {
   console.log('Component files, 100 async reads each, back to back:');
-  console.table(c.files.map((f) => ({
-    sensor: f.label,
-    file: f.file,
-    'wall µs median': fmt(f.wall.median),
-    'p95': fmt(f.wall.p95),
-    'max': fmt(f.wall.max),
-    'process CPU µs': fmt(f.processCpuUs),
-  })));
+  console.table(
+    c.files.map((f) => ({
+      sensor: f.label,
+      file: f.file,
+      'wall µs median': fmt(f.wall.median),
+      p95: fmt(f.wall.p95),
+      max: fmt(f.wall.max),
+      'process CPU µs': fmt(f.processCpuUs),
+    }))
+  );
 }
 
 console.log('V8 heap per source (reads back to back; allocated = heap growth + what GC freed, v8.GCProfiler):');
@@ -489,7 +496,7 @@ console.table(
   [...SOURCES.map(([key]) => hot[key]), c.loop].map((r) => ({
     source: r.name,
     'bytes allocated/read': fmt(r.allocatedBytesPerCall, 0),
-    'GCs': r.gcs,
+    GCs: r.gcs,
     'GC pause µs/read': fmt(r.gcPauseUsPerCall, 2),
     'retained after full GC (KB)': fmt(r.retainedBytes / 1024, 1),
   }))
@@ -555,7 +562,9 @@ if (extData && extData.platform === 'linux') {
     }
   }
   total += c.scan.processCpuUs / 1000 / RESCAN_MS; // component rescan, once a minute
-  console.log(`Cost at the default status bar intervals (sections measured above, rescan included): ${(total * 100).toFixed(3)}% of one core (budget ${(SLA_CORE_FRACTION * 100).toFixed(1)}%)`);
+  console.log(
+    `Cost at the default status bar intervals (sections measured above, rescan included): ${(total * 100).toFixed(3)}% of one core (budget ${(SLA_CORE_FRACTION * 100).toFixed(1)}%)`
+  );
   proposed = rows;
 } else {
   console.log('\nRun `pnpm run bench:extension` first on Linux to get the proposed minimums (it writes dist/bench-extension.json).');

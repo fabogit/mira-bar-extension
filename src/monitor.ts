@@ -432,28 +432,31 @@ export class ResourceMonitor implements vscode.Disposable {
     const settled = (): void => {
       this.diskInFlight--;
     };
-    this.diskProvider.sample(drives, defaultPath).finally(settled).then(
-      (disks) => {
-        if (this.disposed || this.diskPending?.seq !== seq) {
-          return; // disposed, or superseded by a request for other paths
-        }
-        const rebuild = this.diskPending.withTooltip;
-        this.diskPending = null;
-        if (!this.config.showDisk) {
-          return;
-        }
-        if (disks.length === 0) {
-          return this.hide('disk');
-        }
-        const at = this.clock.now();
-        this.apply('disk', renderDisk(disks, this.context(at, 'disk'), rebuild), at);
-      },
-      () => {
-        if (this.diskPending?.seq === seq) {
+    this.diskProvider
+      .sample(drives, defaultPath)
+      .finally(settled)
+      .then(
+        (disks) => {
+          if (this.disposed || this.diskPending?.seq !== seq) {
+            return; // disposed, or superseded by a request for other paths
+          }
+          const rebuild = this.diskPending.withTooltip;
           this.diskPending = null;
+          if (!this.config.showDisk) {
+            return;
+          }
+          if (disks.length === 0) {
+            return this.hide('disk');
+          }
+          const at = this.clock.now();
+          this.apply('disk', renderDisk(disks, this.context(at, 'disk'), rebuild), at);
+        },
+        () => {
+          if (this.diskPending?.seq === seq) {
+            this.diskPending = null;
+          }
         }
-      }
-    );
+      );
   }
 }
 
@@ -498,37 +501,36 @@ export function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): 
     }
     return config.tooltipAutoRefresh ? formatDuration(config.tooltipMs[section]) : 'on click';
   };
-  const sectionRows = config.order.map((section) => [
-    SECTION_LABELS[section](isDarwin),
-    shown[section] ? 'yes' : 'no',
-    barCell(section),
-    tooltipCell(section),
-  ]);
+  const sectionRows = config.order.map((section) => [SECTION_LABELS[section](isDarwin), shown[section] ? 'yes' : 'no', barCell(section), tooltipCell(section)]);
   const notes: string[] = [];
   if (raised) {
     notes.push('\\* raised to its measured minimum ([details](command:mirabar.openSettings))');
   }
 
   // Options: a Markdown table, because the toggles are command links (not possible in a code block).
-  const option = (name: string, current: string, action: string, command: string): string =>
-    `| ${name} | ${current} | [${action}](command:${command}) |`;
+  const option = (name: string, current: string, action: string, command: string): string => `| ${name} | ${current} | [${action}](command:${command}) |`;
   const options = [
     '| Option | Current | |',
     '| :--- | :--- | :--- |',
     option('Tooltip mode', mode, `switch to ${otherOption(TOOLTIP_MODES, mode)}`, 'mirabar.toggleTooltipMode'),
   ];
   if (mode === 'Static') {
-    options.push(option('Auto-refresh', config.tooltipAutoRefresh ? 'on' : 'off',
-      `turn ${config.tooltipAutoRefresh ? 'off' : 'on'}`, 'mirabar.toggleTooltipAutoRefresh'));
+    options.push(
+      option('Auto-refresh', config.tooltipAutoRefresh ? 'on' : 'off', `turn ${config.tooltipAutoRefresh ? 'off' : 'on'}`, 'mirabar.toggleTooltipAutoRefresh')
+    );
   }
-  options.push(option('CPU cores', config.cpuTooltipLayout,
-    `switch to ${otherOption(CPU_LAYOUTS, config.cpuTooltipLayout)}`, 'mirabar.toggleCpuLayout'));
+  options.push(option('CPU cores', config.cpuTooltipLayout, `switch to ${otherOption(CPU_LAYOUTS, config.cpuTooltipLayout)}`, 'mirabar.toggleCpuLayout'));
   if (isDarwin) {
-    options.push(option('System load', config.loadFormat,
-      `switch to ${otherOption(LOAD_FORMATS, config.loadFormat)}`, 'mirabar.toggleLoadFormat'));
+    options.push(option('System load', config.loadFormat, `switch to ${otherOption(LOAD_FORMATS, config.loadFormat)}`, 'mirabar.toggleLoadFormat'));
   }
-  options.push(option('Several disks', DISK_MULTI_DISPLAY_NAMES[config.diskMultiDisplay],
-    `switch to ${DISK_MULTI_DISPLAY_NAMES[otherOption(DISK_MULTI_DISPLAYS, config.diskMultiDisplay)]}`, 'mirabar.toggleDiskMultiDisplay'));
+  options.push(
+    option(
+      'Several disks',
+      DISK_MULTI_DISPLAY_NAMES[config.diskMultiDisplay],
+      `switch to ${DISK_MULTI_DISPLAY_NAMES[otherOption(DISK_MULTI_DISPLAYS, config.diskMultiDisplay)]}`,
+      'mirabar.toggleDiskMultiDisplay'
+    )
+  );
 
   return [
     '### MiraBar Settings',

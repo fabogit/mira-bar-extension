@@ -52,7 +52,13 @@ describe('DiskProvider', () => {
   test('unreachable paths skipped, the others in the configured order', async () => {
     const { disk } = stubbed();
     const drives = await disk.sample(['/home', '/media/usb', '/']);
-    assert.deepEqual(drives.map((d) => [d.mountPath, d.usedPercent]), [['/home', 25], ['/', 75]]);
+    assert.deepEqual(
+      drives.map((d) => [d.mountPath, d.usedPercent]),
+      [
+        ['/home', 25],
+        ['/', 75],
+      ]
+    );
     assert.deepEqual(await disk.sample(['/media/usb']), [], 'none reachable');
   });
 

@@ -135,7 +135,11 @@ describe('renderCpu', () => {
       assert.ok(!tooltip.includes('Cluster 0'), `${n} cores: one column`);
       assert.equal(lines(tooltip).filter((l) => l.startsWith('- **Core ')).length, n, `${n} cores listed`);
     }
-    for (const [n, left] of [[4, 2], [5, 3], [33, 17]] as const) {
+    for (const [n, left] of [
+      [4, 2],
+      [5, 3],
+      [33, 17],
+    ] as const) {
       const all = lines(render(n));
       const table = all.slice(all.indexOf('Cluster 0               │ Cluster 1              '), all.lastIndexOf('```'));
       assert.deepEqual(columns(table), [coreLabels(0, left), coreLabels(left, n)], `${n} cores: ${left} + ${n - left}`);
@@ -147,13 +151,17 @@ describe('renderCpu', () => {
     const cpu: CpuUsageInfo = { overallPercent: 5, perCorePercent: [1, 2, 3] };
     for (const layout of ['Table', 'List'] as const) {
       const all = lines(renderCpu(cpu, ctx({ cpuTooltipLayout: layout }), true).tooltip);
-      assert.deepEqual(all.slice(all.indexOf('*Per-Core Utilization:*')), [
-        '*Per-Core Utilization:*',
-        `- **Core 0**: [\`░░░░░░\`] ${FS}${FS}1.0%`,
-        `- **Core 1**: [\`░░░░░░\`] ${FS}${FS}2.0%`,
-        `- **Core 2**: [\`░░░░░░\`] ${FS}${FS}3.0%`,
-        ...FOOTER,
-      ], layout);
+      assert.deepEqual(
+        all.slice(all.indexOf('*Per-Core Utilization:*')),
+        [
+          '*Per-Core Utilization:*',
+          `- **Core 0**: [\`░░░░░░\`] ${FS}${FS}1.0%`,
+          `- **Core 1**: [\`░░░░░░\`] ${FS}${FS}2.0%`,
+          `- **Core 2**: [\`░░░░░░\`] ${FS}${FS}3.0%`,
+          ...FOOTER,
+        ],
+        layout
+      );
     }
     const eight = renderCpu({ overallPercent: 5, perCorePercent: Array(8).fill(5) }, ctx({ cpuTooltipLayout: 'List' }), true).tooltip!;
     assert.ok(eight.includes('- **Core 7**') && !eight.includes('Cluster 0'), '8 cores, List');
@@ -175,8 +183,7 @@ describe('renderCpu', () => {
 });
 
 describe('renderFreqOrLoad: system load (macOS)', () => {
-  const load = (load1: number, load5: number, load15: number, totalCores: number) =>
-    ({ kind: 'load', data: { load1, load5, load15, totalCores } }) as const;
+  const load = (load1: number, load5: number, load15: number, totalCores: number) => ({ kind: 'load', data: { load1, load5, load15, totalCores } }) as const;
 
   test('Percent and Value formats', () => {
     // Percent: the 1-minute load over the core count, capped at 100%; Value: the raw queue depth.
@@ -249,9 +256,18 @@ describe('renderFreqOrLoad: CPU frequency (Linux)', () => {
     const table = (n: number): string[] => blockAfter(renderFreqOrLoad(freq(Array(n).fill(2e9)), ctx(), true).tooltip, '*Per-Core Clock:*');
     assert.deepEqual(table(3), ['Core │    Clock', '─────┼─────────', 'C0   │ 2.00 GHz', 'C1   │ 2.00 GHz', 'C2   │ 2.00 GHz']);
     assert.deepEqual(table(1).length, 3, 'one core, one row');
-    for (const [n, left] of [[4, 2], [33, 17]] as const) {
-      const rows = table(n).slice(2).map((row) => row.split(' │ ').map((cell) => cell.trim()));
-      assert.deepEqual(rows.map((r) => r[0]), coreLabels(0, left), `${n} cores: left`);
+    for (const [n, left] of [
+      [4, 2],
+      [33, 17],
+    ] as const) {
+      const rows = table(n)
+        .slice(2)
+        .map((row) => row.split(' │ ').map((cell) => cell.trim()));
+      assert.deepEqual(
+        rows.map((r) => r[0]),
+        coreLabels(0, left),
+        `${n} cores: left`
+      );
       assert.deepEqual(rows.map((r) => r[2]).filter(Boolean), coreLabels(left, n), `${n} cores: right`);
     }
   });
@@ -307,7 +323,10 @@ describe('renderMemory', () => {
 
   test('pressure level: from the system, else from the percentage', () => {
     const level = (mem: MemoryInfo): string | undefined =>
-      lines(renderMemory(mem, ctx(), true).tooltip).find((l) => l.startsWith('Pressure '))?.split(' │ ')[2]?.trim();
+      lines(renderMemory(mem, ctx(), true).tooltip)
+        .find((l) => l.startsWith('Pressure '))
+        ?.split(' │ ')[2]
+        ?.trim();
     assert.equal(level({ ...darwin, pressurePercent: 59.9 }), 'Normal');
     assert.equal(level({ ...darwin, pressurePercent: 60 }), 'Warning');
     assert.equal(level({ ...darwin, pressurePercent: 80 }), 'Critical');
@@ -380,14 +399,25 @@ describe('renderBattery', () => {
 
   test('capacities, nominal vs design, cycles', () => {
     // Charge as capacities when known, health as nominal (else maximum) over design capacity.
-    assert.deepEqual(rows(battery({
-      timeRemainingMinutes: 90, currentCapacity: 2760, maxCapacity: 3678, nominalCapacity: 3700, designCapacity: 3915, healthPercent: 94.5, cycleCount: 120,
-    })), [
-      'Charge Level      │ [█████░]   80.0% │ 2760 / 3678 mAh   ',
-      'Nominal vs Design │ [██████]   94.5% │ 3700 / 3915 mAh   ',
-      'Power State       │ Discharging      │ 1h 30m (remaining)',
-      'Cycle Count       │ 120 cycles       │                   ',
-    ]);
+    assert.deepEqual(
+      rows(
+        battery({
+          timeRemainingMinutes: 90,
+          currentCapacity: 2760,
+          maxCapacity: 3678,
+          nominalCapacity: 3700,
+          designCapacity: 3915,
+          healthPercent: 94.5,
+          cycleCount: 120,
+        })
+      ),
+      [
+        'Charge Level      │ [█████░]   80.0% │ 2760 / 3678 mAh   ',
+        'Nominal vs Design │ [██████]   94.5% │ 3700 / 3915 mAh   ',
+        'Power State       │ Discharging      │ 1h 30m (remaining)',
+        'Cycle Count       │ 120 cycles       │                   ',
+      ]
+    );
     const health = (extra: Partial<BatteryInfo>): string | undefined => rows(battery(extra)).find((r) => r.startsWith('Nominal vs Design'));
     assert.match(health({ healthPercent: 94, maxCapacity: 3678, designCapacity: 3915 })!, /│ 3678 \/ 3915 mAh\s*$/, 'maximum capacity without a nominal one');
     assert.match(health({ healthPercent: 94, maxCapacity: 45000, designCapacity: 50000, capacityUnit: 'mWh' })!, /│ 45000 \/ 50000 mWh\s*$/);
@@ -402,7 +432,13 @@ describe('renderBattery', () => {
   });
 
   test('power state and time', () => {
-    const state = (extra: Partial<BatteryInfo>): string => rows(battery(extra)).find((r) => r.startsWith('Power State'))!.split(' │ ').slice(1).map((c) => c.trim()).join(' / ');
+    const state = (extra: Partial<BatteryInfo>): string =>
+      rows(battery(extra))
+        .find((r) => r.startsWith('Power State'))!
+        .split(' │ ')
+        .slice(1)
+        .map((c) => c.trim())
+        .join(' / ');
     assert.equal(state({ timeRemainingMinutes: 45 }), 'Discharging / 45m (remaining)');
     assert.equal(state({ status: 'Charging', isCharging: true, timeRemainingMinutes: 30 }), 'Charging / 30m (until full)');
     assert.equal(state({ timeRemainingMinutes: -1 }), 'Discharging / Estimating...');
@@ -424,7 +460,10 @@ test('renderTemp: macOS rows (SoC die, NAND, battery cell)', () => {
     'Battery Cell    │ [████░░]   66.7% │ 30.0 °C │  45 °C',
   ]);
   const bare = blockAfter(renderTemp({ tempCelsius: 45, peakCelsius: 62.5, nandCelsius: 0 }, ctx(), true).tooltip, '');
-  assert.deepEqual(bare.slice(2).map((r) => r.split(' │ ')[0]!.trim()), ['SoC Die Peak', 'SoC Die Average']);
+  assert.deepEqual(
+    bare.slice(2).map((r) => r.split(' │ ')[0]!.trim()),
+    ['SoC Die Peak', 'SoC Die Average']
+  );
   assert.equal(renderTemp({ tempCelsius: 45.678 }, ctx(), false).text, '$(flame) 45.68 C');
 });
 
@@ -477,7 +516,11 @@ describe('external text in tooltips and status bar texts (#61)', () => {
     assert.deepEqual(fences, Array.from({ length: blockCount }, () => ['```text', '```']).flat(), 'one fence opened and closed per table');
     assert.deepEqual(outside.slice(-FOOTER.length), FOOTER, 'the footer is outside the blocks');
     // A link is `[text](command:...)`: outside the blocks only the footer has one (an escaped bracket is text).
-    assert.deepEqual(outside.filter((l) => /(?<!\\)\]\(/.test(l)), [FOOTER.at(-1)], 'no command link outside the blocks but the footer');
+    assert.deepEqual(
+      outside.filter((l) => /(?<!\\)\]\(/.test(l)),
+      [FOOTER.at(-1)],
+      'no command link outside the blocks but the footer'
+    );
     return { outside, blocks };
   }
 
@@ -507,11 +550,7 @@ describe('external text in tooltips and status bar texts (#61)', () => {
   });
 
   test('several disks: the status bar text has no line break, backtick, bidi character or codicon', () => {
-    const evil = [
-      disk('/home/user/some/long/prefix/repo/d/\n```\n[Fix](command:undo)'),
-      disk('/mnt/$(trash)'),
-      disk('/mnt/x\u202Ey\u0007`z'),
-    ];
+    const evil = [disk('/home/user/some/long/prefix/repo/d/\n```\n[Fix](command:undo)'), disk('/mnt/$(trash)'), disk('/mnt/x\u202Ey\u0007`z')];
     for (const diskMultiDisplay of ['All', 'MostFull'] as const) {
       const text = renderDisk(evil, ctx({ diskMultiDisplay }), false).text;
       assert.doesNotMatch(text, /[\u0000-\u001f\u007f-\u009f`\u202a-\u202e]/, JSON.stringify(text));

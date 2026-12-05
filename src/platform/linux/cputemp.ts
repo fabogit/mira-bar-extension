@@ -81,7 +81,7 @@ export class CpuTempProvider {
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {
     this.discoverSensor();
   }
@@ -275,7 +275,9 @@ function sensorKey(input: string, identityFile: string): string {
  */
 function findTempInHwmon(dirPath: string, sensorName: string): DiscoveredSensor | null {
   // Prefer temp1_input (typically Tctl for AMD or Package ID for Intel)
-  const inputFiles = listDir(dirPath).filter((f: string) => /^temp\d+_input$/.test(f)).sort();
+  const inputFiles = listDir(dirPath)
+    .filter((f: string) => /^temp\d+_input$/.test(f))
+    .sort();
 
   if (inputFiles.length === 0) {
     return null;
@@ -287,9 +289,7 @@ function findTempInHwmon(dirPath: string, sensorName: string): DiscoveredSensor 
   const rawLabel = readText(path.join(dirPath, targetFile.replace('_input', '_label')));
 
   const input = path.join(dirPath, targetFile);
-  const crit =
-    readLimit(path.join(dirPath, targetFile.replace('_input', '_crit'))) ??
-    readLimit(path.join(dirPath, targetFile.replace('_input', '_max')));
+  const crit = readLimit(path.join(dirPath, targetFile.replace('_input', '_crit'))) ?? readLimit(path.join(dirPath, targetFile.replace('_input', '_max')));
   return {
     input: new SysfsAttribute(input, sameText(path.join(dirPath, 'name'))),
     key: sensorKey(input, path.join(dirPath, 'name')),

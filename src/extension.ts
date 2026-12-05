@@ -59,16 +59,41 @@ export function activate(context: vscode.ExtensionContext): void {
     // Settings panel (intervals, sections, order, units); also the click action of the gear widget.
     vscode.commands.registerCommand(COMMAND_IDS.openSettings, () => SettingsPanel.show(process.platform))
   );
-  registerToggle(COMMAND_IDS.toggleTooltipMode, 'tooltip.mode', () => getConfig().tooltipMode,
-    (v) => otherOption(TOOLTIP_MODES, v), (v) => `Tooltip mode set to ${v}`);
-  registerToggle(COMMAND_IDS.toggleTooltipAutoRefresh, 'tooltip.autoRefresh', () => getConfig().tooltipAutoRefresh,
-    (v) => !v, (v) => `Static tooltip auto-refresh ${v ? 'on' : 'off'}`);
-  registerToggle(COMMAND_IDS.toggleCpuLayout, 'tooltip.cpuLayout', () => getConfig().cpuTooltipLayout,
-    (v) => otherOption(CPU_LAYOUTS, v), (v) => `CPU layout set to ${v}`);
-  registerToggle(COMMAND_IDS.toggleLoadFormat, 'loadFormat', () => getConfig().loadFormat,
-    (v) => otherOption(LOAD_FORMATS, v), (v) => `Load format set to ${v}`);
-  registerToggle(COMMAND_IDS.toggleDiskMultiDisplay, 'disk.multiDisplay', () => getConfig().diskMultiDisplay,
-    (v) => otherOption(DISK_MULTI_DISPLAYS, v), (v) => `Multi-disk display set to ${v}`);
+  registerToggle(
+    COMMAND_IDS.toggleTooltipMode,
+    'tooltip.mode',
+    () => getConfig().tooltipMode,
+    (v) => otherOption(TOOLTIP_MODES, v),
+    (v) => `Tooltip mode set to ${v}`
+  );
+  registerToggle(
+    COMMAND_IDS.toggleTooltipAutoRefresh,
+    'tooltip.autoRefresh',
+    () => getConfig().tooltipAutoRefresh,
+    (v) => !v,
+    (v) => `Static tooltip auto-refresh ${v ? 'on' : 'off'}`
+  );
+  registerToggle(
+    COMMAND_IDS.toggleCpuLayout,
+    'tooltip.cpuLayout',
+    () => getConfig().cpuTooltipLayout,
+    (v) => otherOption(CPU_LAYOUTS, v),
+    (v) => `CPU layout set to ${v}`
+  );
+  registerToggle(
+    COMMAND_IDS.toggleLoadFormat,
+    'loadFormat',
+    () => getConfig().loadFormat,
+    (v) => otherOption(LOAD_FORMATS, v),
+    (v) => `Load format set to ${v}`
+  );
+  registerToggle(
+    COMMAND_IDS.toggleDiskMultiDisplay,
+    'disk.multiDisplay',
+    () => getConfig().diskMultiDisplay,
+    (v) => otherOption(DISK_MULTI_DISPLAYS, v),
+    (v) => `Multi-disk display set to ${v}`
+  );
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {

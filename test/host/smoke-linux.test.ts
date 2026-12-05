@@ -36,14 +36,21 @@ describe('Linux telemetry on this machine', { skip: process.platform !== 'linux'
     await sleep(500);
     const cpu2 = checkCpu(provider.sampleCpu(), 'Sample 2');
     assert.equal(cpu2.perCorePercent.length, cpu1.perCorePercent.length, 'same core count at Tick 0 and after');
-    console.log(`CPU: ${cpu2.overallPercent.toFixed(2)}% over ${cpu2.perCorePercent.length} cores;`,
-      cpu2.perCorePercent.slice(0, 4).map((p, i) => `C${i}: ${p.toFixed(1)}%`).join(' '));
+    console.log(
+      `CPU: ${cpu2.overallPercent.toFixed(2)}% over ${cpu2.perCorePercent.length} cores;`,
+      cpu2.perCorePercent
+        .slice(0, 4)
+        .map((p, i) => `C${i}: ${p.toFixed(1)}%`)
+        .join(' ')
+    );
   });
 
   test('CPU frequency (/sys/devices/system/cpu)', () => {
     const freq = provider.sampleFreqOrLoad();
     if (freq && freq.kind === 'freq') {
-      console.log(`Frequency: avg ${(freq.data.avgHz / 1e9).toFixed(3)} GHz, max ${(freq.data.maxHz / 1e9).toFixed(3)} GHz, ${freq.data.perCoreHz.length} cores`);
+      console.log(
+        `Frequency: avg ${(freq.data.avgHz / 1e9).toFixed(3)} GHz, max ${(freq.data.maxHz / 1e9).toFixed(3)} GHz, ${freq.data.perCoreHz.length} cores`
+      );
       // Every core 0 (parked) or within 10 MHz-10 GHz (not kHz read as Hz), no holes; the average among the cores read.
       const { avgHz, maxHz, perCoreHz } = freq.data;
       assert.ok(perCoreHz.length > 0 && perCoreHz.length === Object.keys(perCoreHz).length, 'one entry per core, no holes');
@@ -72,8 +79,10 @@ describe('Linux telemetry on this machine', { skip: process.platform !== 'linux'
     if (mem.swapTotalBytes === 0) {
       assert.equal(mem.swapUsedPercent, 0, 'no swap: 0%');
     }
-    console.log(`Memory: ${(mem.usedBytes / 1e9).toFixed(2)} of ${(mem.totalBytes / 1e9).toFixed(2)} GB (${mem.usedPercent.toFixed(1)}%),`,
-      `available ${(mem.availableBytes / 1e9).toFixed(2)} GB, swap ${(mem.swapUsedBytes / 1e6).toFixed(2)} of ${(mem.swapTotalBytes / 1e6).toFixed(2)} MB`);
+    console.log(
+      `Memory: ${(mem.usedBytes / 1e9).toFixed(2)} of ${(mem.totalBytes / 1e9).toFixed(2)} GB (${mem.usedPercent.toFixed(1)}%),`,
+      `available ${(mem.availableBytes / 1e9).toFixed(2)} GB, swap ${(mem.swapUsedBytes / 1e6).toFixed(2)} of ${(mem.swapTotalBytes / 1e6).toFixed(2)} MB`
+    );
   });
 
   test('temperatures (/sys/class/hwmon, components read asynchronously)', async () => {
@@ -114,9 +123,11 @@ describe('Linux telemetry on this machine', { skip: process.platform !== 'linux'
       console.log('Battery: none');
       return;
     }
-    console.log(`Battery: ${batt.percent}% ${batt.status}, ${batt.currentCapacity ?? 'N/A'} / ${batt.maxCapacity ?? 'N/A'} ${batt.capacityUnit ?? ''}`,
+    console.log(
+      `Battery: ${batt.percent}% ${batt.status}, ${batt.currentCapacity ?? 'N/A'} / ${batt.maxCapacity ?? 'N/A'} ${batt.capacityUnit ?? ''}`,
       `(design ${batt.designCapacity ?? 'N/A'}), health ${batt.healthPercent?.toFixed(1) ?? 'N/A'}%, cycles ${batt.cycleCount ?? 'N/A'},`,
-      `time ${batt.timeRemainingMinutes ?? 'none'}`);
+      `time ${batt.timeRemainingMinutes ?? 'none'}`
+    );
     // No time (idle states), -1 (discharging, no estimate yet) or a plausible estimate (at most 48 h).
     assertPercent(batt.percent, 'battery charge');
     assert.ok(batt.healthPercent === undefined || (batt.healthPercent > 0 && batt.healthPercent <= 150), `battery health: ${batt.healthPercent}`);
@@ -131,7 +142,11 @@ describe('Linux telemetry on this machine', { skip: process.platform !== 'linux'
 
   test('disks (statfs)', async () => {
     const disks = await new DiskProvider().sample([]);
-    assert.deepEqual(disks.map((d) => d.mountPath), ['/'], 'nothing configured, no default path: /');
+    assert.deepEqual(
+      disks.map((d) => d.mountPath),
+      ['/'],
+      'nothing configured, no default path: /'
+    );
     for (const d of disks) {
       console.log(`Disk ${d.mountPath}: ${(d.usedBytes / 1e9).toFixed(2)} of ${(d.totalBytes / 1e9).toFixed(2)} GB (${d.usedPercent.toFixed(1)}%)`);
       // A real filesystem: blocks, free within total, used + free = total, percentages adding up to 100.

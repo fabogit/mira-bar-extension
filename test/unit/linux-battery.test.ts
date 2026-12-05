@@ -172,7 +172,10 @@ test('battery appearing after activation found by the rescan (#45)', () => {
 test('tooltip row and icon', () => {
   // Tooltip row: same field and rendering as macOS.
   const ctx = { config: {} as MiraBarConfig, updatedAt: '12:00:00' };
-  const row = (bat: BatteryInfo): string => renderBattery(bat, ctx, true).tooltip!.split('\n').find((l) => l.startsWith('Power State'))!;
+  const row = (bat: BatteryInfo): string =>
+    renderBattery(bat, ctx, true)
+      .tooltip!.split('\n')
+      .find((l) => l.startsWith('Power State'))!;
   const { root, provider } = setup({ BAT0: energy('Discharging', { power_now: 9_000_000 }) });
   assert.match(row(provider.sample()!), /Discharging\s+│ 4h 27m \(remaining\)/);
   write(root, 'BAT0', { status: 'Charging', power_now: 20_000_000 });
@@ -282,7 +285,11 @@ test('batteries rescanned once a minute: one added, then removed (#64)', () => {
   assert.equal(provider.sample()?.percent, 50, 'second battery found by the rescan');
   if (before) {
     assert.deepEqual(before, ['devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0/capacity', 'devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0/status']);
-    assert.deepEqual(openUnder(root), [...before, 'devices/LNXSYSTM:00/PNP0C0A:01/power_supply/BAT1/capacity', 'devices/LNXSYSTM:00/PNP0C0A:01/power_supply/BAT1/status'].sort(), 'BAT0 files kept open, BAT1 opened');
+    assert.deepEqual(
+      openUnder(root),
+      [...before, 'devices/LNXSYSTM:00/PNP0C0A:01/power_supply/BAT1/capacity', 'devices/LNXSYSTM:00/PNP0C0A:01/power_supply/BAT1/status'].sort(),
+      'BAT0 files kept open, BAT1 opened'
+    );
   }
 
   // Same batteries at the next rescan: nothing reopened.
@@ -321,8 +328,11 @@ test('a battery is its device, not its name: BAT0 now another device gets new fi
   assert.deepEqual([provider.sample()?.percent, provider.sample()?.status], [35, 'Charging'], 'the new device read');
   const open = openUnder(root);
   if (open) {
-    assert.deepEqual(open, ['devices/platform/sbs-battery/power_supply/BAT0/capacity', 'devices/platform/sbs-battery/power_supply/BAT0/status'], 'old files closed');
+    assert.deepEqual(
+      open,
+      ['devices/platform/sbs-battery/power_supply/BAT0/capacity', 'devices/platform/sbs-battery/power_supply/BAT0/status'],
+      'old files closed'
+    );
   }
   provider.dispose();
 });
-

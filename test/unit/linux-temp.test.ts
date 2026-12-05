@@ -98,7 +98,7 @@ describe('laptop tree: CPU, NVMe, RAM, Wi-Fi, battery', () => {
         ['RAM DIMM 1', 42.25, 55, 85],
         ['Wi-Fi', 44, undefined, undefined],
         ['Battery Cell', 31.2, undefined, undefined],
-      ],
+      ]
     );
   });
 
@@ -115,7 +115,10 @@ describe('laptop tree: CPU, NVMe, RAM, Wi-Fi, battery', () => {
     write('class/hwmon/hwmon5', { temp1_input: 'garbage' });
     write('class/hwmon/hwmon1', { temp1_input: 999000 });
     await components.refresh();
-    assert.deepEqual(components.latest()!.sensors.map((s) => s.label), ['NVMe nvme0', 'RAM DIMM 0', 'RAM DIMM 1', 'Battery Cell']);
+    assert.deepEqual(
+      components.latest()!.sensors.map((s) => s.label),
+      ['NVMe nvme0', 'RAM DIMM 0', 'RAM DIMM 1', 'Battery Cell']
+    );
   });
 
   test('rescan every 60 s', async () => {
@@ -130,7 +133,7 @@ describe('laptop tree: CPU, NVMe, RAM, Wi-Fi, battery', () => {
     await components.refresh();
     assert.deepEqual(
       components.latest()!.sensors.map((s) => s.label),
-      ['NVMe nvme0', 'NVMe nvme1', 'NVMe nvme2', 'RAM DIMM 0', 'RAM DIMM 1', 'Wi-Fi'],
+      ['NVMe nvme0', 'NVMe nvme1', 'NVMe nvme2', 'RAM DIMM 0', 'RAM DIMM 1', 'Wi-Fi']
     );
   });
 
@@ -149,7 +152,13 @@ test('thermal zone critical trip point, 100 °C fallback', () => {
   // Fallbacks: thermal zone with a critical trip point; no limit at all → 100 °C.
   const zoneRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mirabar-sysfs-'));
   fs.mkdirSync(path.join(zoneRoot, 'class/thermal/thermal_zone0'), { recursive: true });
-  for (const [f, v] of Object.entries({ temp: 48000, trip_point_0_type: 'passive', trip_point_0_temp: 90000, trip_point_1_type: 'critical', trip_point_1_temp: 110000 })) {
+  for (const [f, v] of Object.entries({
+    temp: 48000,
+    trip_point_0_type: 'passive',
+    trip_point_0_temp: 90000,
+    trip_point_1_type: 'critical',
+    trip_point_1_temp: 110000,
+  })) {
     fs.writeFileSync(path.join(zoneRoot, 'class/thermal/thermal_zone0', f), `${v}\n`);
   }
   assert.equal(new CpuTempProvider(zoneRoot).sample()?.critCelsius, 110);
@@ -227,8 +236,7 @@ describe('CPU sensor after a driver reload (#64)', () => {
     fs.rmSync(path.join(base, device, 'hwmon', `hwmon${n}`), { recursive: true, force: true });
   };
   /** Closes the sensor's descriptor, as a read failing on a removed device does (see above). */
-  const failRead = (p: CpuTempProvider): void =>
-    (p as unknown as { sensor: { input: SysfsAttribute } | null }).sensor?.input.close();
+  const failRead = (p: CpuTempProvider): void => (p as unknown as { sensor: { input: SysfsAttribute } | null }).sensor?.input.close();
   const reading = (p: CpuTempProvider): string | null => {
     const r = p.sample();
     return r ? `${r.sensorName}/${r.sensorLabel} ${r.tempCelsius}` : null;
@@ -257,9 +265,16 @@ describe('CPU sensor after a driver reload (#64)', () => {
       readings.push(reading(p));
     }
     assert.deepEqual(readings, [
-      null, null, null, // 3 failed reads: dropped, rescan (60 s since the last) finds nothing yet
-      null, null, // driver back, but the last scan is less than 60 s old
-      'k10temp/Tctl 61', 'k10temp/Tctl 61', 'k10temp/Tctl 61', 'k10temp/Tctl 61', 'k10temp/Tctl 61',
+      null,
+      null,
+      null, // 3 failed reads: dropped, rescan (60 s since the last) finds nothing yet
+      null,
+      null, // driver back, but the last scan is less than 60 s old
+      'k10temp/Tctl 61',
+      'k10temp/Tctl 61',
+      'k10temp/Tctl 61',
+      'k10temp/Tctl 61',
+      'k10temp/Tctl 61',
     ]);
     p.dispose();
   });
@@ -280,7 +295,10 @@ describe('CPU sensor after a driver reload (#64)', () => {
       now += 60_000;
       readings.push(reading(p));
     }
-    assert.ok(readings.every((r) => r === null || r === 'k10temp/Tctl 60'), `never 33 °C: ${readings.join(', ')}`);
+    assert.ok(
+      readings.every((r) => r === null || r === 'k10temp/Tctl 60'),
+      `never 33 °C: ${readings.join(', ')}`
+    );
     assert.deepEqual(readings.slice(2), Array(8).fill('k10temp/Tctl 60'), 'k10temp found as hwmon4 at the third read');
   });
 
@@ -307,8 +325,12 @@ describe('CPU sensor after a driver reload (#64)', () => {
     // A thermal zone is a fallback, so the scan runs once a minute and takes the new zone with its own
     // type and trip point.
     const zone = 'devices/virtual/thermal/thermal_zone0';
-    const zoneFiles = (type: string, milliC: number, critMilliC: number) =>
-      ({ type, temp: milliC, trip_point_0_type: 'critical', trip_point_0_temp: critMilliC });
+    const zoneFiles = (type: string, milliC: number, critMilliC: number) => ({
+      type,
+      temp: milliC,
+      trip_point_0_type: 'critical',
+      trip_point_0_temp: critMilliC,
+    });
     write(zone, zoneFiles('acpitz', 48000, 110000), base);
     fs.mkdirSync(path.join(base, 'class/thermal'), { recursive: true });
     fs.symlinkSync(path.join(base, zone), path.join(base, 'class/thermal/thermal_zone0'));
@@ -399,7 +421,10 @@ describe('CPU sensor after a driver reload (#64)', () => {
     const c = new ComponentTempProvider(base, () => now);
     c.setMode('always');
     await c.refresh();
-    assert.deepEqual(c.latest()!.sensors.map((s) => [s.label, s.celsius]), [['NVMe SSD', 35.85]]);
+    assert.deepEqual(
+      c.latest()!.sensors.map((s) => [s.label, s.celsius]),
+      [['NVMe SSD', 35.85]]
+    );
     unload(0, nvme);
     linkedHwmon(0, 'mt7921_phy0', 'devices/pci0000:00/0000:00:02.2/0000:01:00.0', { temp1_input: 52000 });
     now += 30_000; // before the next scan
@@ -407,7 +432,11 @@ describe('CPU sensor after a driver reload (#64)', () => {
     assert.deepEqual(c.latest()!.sensors, [], 'the SSD row gone until the rescan, not 52 °C as NVMe SSD');
     now += 30_000;
     await c.refresh();
-    assert.deepEqual(c.latest()!.sensors.map((s) => [s.label, s.celsius]), [['Wi-Fi', 52]], 'rescan: the new device under its own label');
+    assert.deepEqual(
+      c.latest()!.sensors.map((s) => [s.label, s.celsius]),
+      [['Wi-Fi', 52]],
+      'rescan: the new device under its own label'
+    );
   });
 });
 
@@ -422,8 +451,7 @@ describe('mirabar.temperature.componentSensors', () => {
   const nvmePort = 'devices/pci0000:00/0000:00:02.4';
   const smbus = 'devices/pci0000:00/0000:00:14.0';
   const status = (dev: string, value: string): void => write(`${dev}/power`, { runtime_status: value }, base);
-  const rows = (p: ComponentTempProvider): Array<[string, number | null]> =>
-    p.latest()!.sensors.map((s) => [s.label, s.celsius]);
+  const rows = (p: ComponentTempProvider): Array<[string, number | null]> => p.latest()!.sensors.map((s) => [s.label, s.celsius]);
   let now = 5_000_000;
   let p: ComponentTempProvider;
 
@@ -450,7 +478,11 @@ describe('mirabar.temperature.componentSensors', () => {
     p = new ComponentTempProvider(base, () => now);
     opened.length = 0;
     await p.refresh();
-    assert.deepEqual(rows(p), [['NVMe SSD', 35.85], ['RAM DIMM', 40.25], ['Battery Cell', 30.5]]);
+    assert.deepEqual(rows(p), [
+      ['NVMe SSD', 35.85],
+      ['RAM DIMM', 40.25],
+      ['Battery Cell', 30.5],
+    ]);
     sensorReads(base);
   });
 
@@ -461,7 +493,11 @@ describe('mirabar.temperature.componentSensors', () => {
     const asleep = p.latest()!.sensors[0]!;
     assert.deepEqual([asleep.label, asleep.celsius, asleep.maxCelsius, asleep.critCelsius], ['NVMe SSD', null, 74.85, 79.85]);
     assert.deepEqual(sensorReads(base), ['class/hwmon/hwmon1/temp1_input', 'devices/LNXSYSTM:00/PNP0C0A:00/power_supply/BAT0/temp'], 'by canonical path');
-    const tooltip = renderTemp({ tempCelsius: 50, sensorName: 'k10temp', sensorLabel: 'Tctl', sensors: p.latest()!.sensors }, { config, updatedAt: '12:00:00' }, true).tooltip!;
+    const tooltip = renderTemp(
+      { tempCelsius: 50, sensorName: 'k10temp', sensorLabel: 'Tctl', sensors: p.latest()!.sensors },
+      { config, updatedAt: '12:00:00' },
+      true
+    ).tooltip!;
     assert.match(tooltip.split('\n').find((l) => l.startsWith('NVMe SSD '))!, /│\s+asleep │\s+80 °C$/);
     assert.match(tooltip, /\*Asleep \(runtime-suspended\), not read so as not to wake it: NVMe SSD\.\*/);
   });
@@ -526,6 +562,10 @@ describe('mirabar.temperature.componentSensors', () => {
     // Back on: scanned again at the next pass.
     p.setMode('awake');
     await p.refresh();
-    assert.deepEqual(rows(p), [['NVMe SSD', null], ['RAM DIMM', 40.25], ['Battery Cell', 30.5]]);
+    assert.deepEqual(rows(p), [
+      ['NVMe SSD', null],
+      ['RAM DIMM', 40.25],
+      ['Battery Cell', 30.5],
+    ]);
   });
 });

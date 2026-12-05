@@ -100,10 +100,7 @@ export interface CpuLoadInfo {
 /**
  * Unified representation for either CPU dynamic frequency or system load average.
  */
-export type FreqOrLoadInfo =
-  | { kind: 'freq'; data: CpuFreqInfo }
-  | { kind: 'load'; data: CpuLoadInfo };
-
+export type FreqOrLoadInfo = { kind: 'freq'; data: CpuFreqInfo } | { kind: 'load'; data: CpuLoadInfo };
 
 /**
  * Temperature of a component other than the CPU, with the limits its driver reports.

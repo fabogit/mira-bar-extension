@@ -222,10 +222,7 @@ describe('MemoryProvider (/proc/meminfo)', () => {
     const proc = tree();
     writeMeminfo(proc, { MemTotal: 16 * GiB, MemFree: 2 * GiB, MemAvailable: 4 * GiB, Buffers: GiB, Cached: 3 * GiB, SwapTotal: 8 * GiB, SwapFree: 6 * GiB });
     const mem = new MemoryProvider(proc).sample()!;
-    assert.deepEqual(
-      [mem.totalBytes, mem.availableBytes, mem.usedBytes, mem.usedPercent],
-      [16 * GiB * 1024, 4 * GiB * 1024, 12 * GiB * 1024, 75],
-    );
+    assert.deepEqual([mem.totalBytes, mem.availableBytes, mem.usedBytes, mem.usedPercent], [16 * GiB * 1024, 4 * GiB * 1024, 12 * GiB * 1024, 75]);
     assert.deepEqual([mem.swapTotalBytes, mem.swapFreeBytes, mem.swapUsedBytes, mem.swapUsedPercent], [8 * GiB * 1024, 6 * GiB * 1024, 2 * GiB * 1024, 25]);
   });
 

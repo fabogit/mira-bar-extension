@@ -98,7 +98,7 @@ export class BatteryProvider {
    */
   constructor(
     private readonly sysRoot = '/sys',
-    private readonly now: () => number = monotonicNow,
+    private readonly now: () => number = monotonicNow
   ) {
     this.discoverBatteries();
   }
@@ -365,7 +365,7 @@ function energyFiles(
   prefix: 'energy' | 'charge',
   rate: 'power_now' | 'current_now',
   unit: 'mWh' | 'mAh',
-  reuse: ReadonlyMap<string, SysfsAttribute>,
+  reuse: ReadonlyMap<string, SysfsAttribute>
 ): Pick<BatteryFiles, 'energyNow' | 'energyFull' | 'energyDesign' | 'unit' | 'rate'> | undefined {
   const energyNow = attribute(dir, `${prefix}_now`, reuse);
   const energyFull = attribute(dir, `${prefix}_full`, reuse);

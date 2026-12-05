@@ -26,12 +26,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const keepAlive = setInterval(() => {}, 1000); // the extension timer is unref()'d
 
 const ALL_HIDDEN = {
-  'show.cpuusage': false, 'show.cpufreq': false, 'show.cputemp': false,
-  'show.mem': false, 'show.battery': false, 'show.disk': false, 'show.settings': false,
+  'show.cpuusage': false,
+  'show.cpufreq': false,
+  'show.cputemp': false,
+  'show.mem': false,
+  'show.battery': false,
+  'show.disk': false,
+  'show.settings': false,
 };
 const ALL_SHOWN = {
-  'show.cpuusage': true, 'show.cpufreq': true, 'show.cputemp': true,
-  'show.mem': true, 'show.battery': true, 'show.disk': true, 'show.settings': true,
+  'show.cpuusage': true,
+  'show.cpufreq': true,
+  'show.cputemp': true,
+  'show.mem': true,
+  'show.battery': true,
+  'show.disk': true,
+  'show.settings': true,
 };
 const every = (ms) => ({ cpu: ms, freq: ms, temp: ms, mem: ms, battery: ms, disk: ms });
 
@@ -78,7 +88,7 @@ for (let round = 0; round < 2; round++) {
     const elapsed = performance.now() - t0;
     const cpu = process.cpuUsage(cpu0);
     const cpuMsPerS = (cpu.user + cpu.system) / 1000 / (elapsed / 1000);
-    const readsPerS = sc.section ? (((s.tooltipSets - tips0) * 1000) / elapsed) : 0;
+    const readsPerS = sc.section ? ((s.tooltipSets - tips0) * 1000) / elapsed : 0;
     rows.push({
       scenario: sc.name,
       section: sc.section,
@@ -101,11 +111,13 @@ console.table(rows.map(({ section, readsPerS, cpuMsPerS, ...shown }) => shown));
 const perSection = rows.filter((r) => r.section);
 if (perSection.length) {
   console.log('Extension-host CPU per read (one section alone, Live, idle row subtracted):');
-  console.table(perSection.map((r) => ({
-    section: r.section,
-    'reads/s': r.readsPerS.toFixed(1),
-    'µs per read (text + tooltip)': r.readsPerS > 0 ? (((r.cpuMsPerS - idle) * 1000) / r.readsPerS).toFixed(0) : 'n/a (not available here)',
-  })));
+  console.table(
+    perSection.map((r) => ({
+      section: r.section,
+      'reads/s': r.readsPerS.toFixed(1),
+      'µs per read (text + tooltip)': r.readsPerS > 0 ? (((r.cpuMsPerS - idle) * 1000) / r.readsPerS).toFixed(0) : 'n/a (not available here)',
+    }))
+  );
 }
 // Saved for test/bench-darwin.mjs and test/bench-linux.mjs, which combine it with the source costs into the
 // proposed minimums.
