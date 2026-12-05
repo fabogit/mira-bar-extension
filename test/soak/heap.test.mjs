@@ -8,7 +8,7 @@ import { loadExtension } from '../harness/load-extension.mjs';
 
 const { vscode, ext, cleanup } = loadExtension('test-soak');
 const s = vscode.__state;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 const keepAlive = setInterval(() => {}, 1000); // the extension timer is unref()'d
 after(() => {
   clearInterval(keepAlive);
@@ -23,12 +23,14 @@ test('heap stability', { skip: typeof globalThis.gc !== 'function' && 'needs --e
     'tooltip.mode': 'Live',
     statusBarMs: { cpu: 200, freq: 200, temp: 200, mem: 200, battery: 200, disk: 200 },
   };
+  const gc = globalThis.gc;
+  assert.ok(gc, 'needs --expose-gc');
   ext.activate({ subscriptions: [] });
   await sleep(3000);
-  globalThis.gc();
+  gc();
   const h0 = process.memoryUsage().heapUsed;
   await sleep(15000);
-  globalThis.gc();
+  gc();
   const growthKb = (process.memoryUsage().heapUsed - h0) / 1024;
   assert.ok(growthKb < 512, `heap growth over 15 s: ${growthKb.toFixed(0)} KB`);
   assert.deepEqual(s.errors, [], 'no errors logged, no writes to disposed items');
