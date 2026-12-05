@@ -1,6 +1,7 @@
 // Linux temperature sensors against a mocked sysfs tree: CPU limits (#4), NVMe (#33), RAM (#34),
 // Wi-Fi (#35), battery (#36), labels, invalid values, rescan (components and CPU, #45), the CPU cache,
-// the CPU sensor after failed reads and reused hwmon numbers (#64), and the tooltip rows (ADR-0016).
+// the CPU sensor after failed reads and reused hwmon numbers (#64), rescans of a fallback stopped at
+// the class links when no device changed, and the tooltip rows (ADR-0016).
 //
 // Usage (any OS):  pnpm test
 import assert from 'node:assert/strict';
@@ -350,6 +351,42 @@ describe('CPU sensor after a driver reload (#64)', () => {
     linkedHwmon(4, 'coretemp', 'devices/platform/coretemp.0', { temp1_input: 55000, temp1_label: 'Package id 0' });
     now += 60_000;
     assert.equal(reading(p), 'coretemp/Package id 0 55');
+    p.dispose();
+  });
+
+  test('fallback rescans stop at the links when no device changed', () => {
+    // A fallback keeps the scan going once a minute on the extension host thread: with the same hwmon
+    // and thermal links it stops there. Shown with a change only a full scan sees (no driver makes it
+    // without registering the device again, which changes the link); an added hwmon is scanned.
+    linkedHwmon(1, 'acpitz', 'devices/virtual/thermal/thermal_zone0', { temp1_input: 49800 });
+    const nvme = linkedHwmon(2, 'nvme', 'devices/pci0000:00/0000:00:02.4/nvme/nvme0', { temp1_input: 38000 });
+    const p = new CpuTempProvider(base, () => now);
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8');
+    write(nvme, { name: 'k10temp', temp1_label: 'Tctl' }, base);
+    now += 60_000;
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8', 'links unchanged: not scanned again');
+    linkedHwmon(4, 'coretemp', 'devices/platform/coretemp.0', { temp1_input: 55000, temp1_label: 'Package id 0' });
+    now += 60_000;
+    assert.equal(reading(p), 'k10temp/Tctl 38', 'an hwmon added: full scan (the AMD driver first)');
+    p.dispose();
+  });
+
+  test('an hwmon caught before its attributes is scanned again at the next rescan', () => {
+    // The kernel creates the class link before the device's attributes: a scan in between sees no
+    // `name` (or no temperature input yet) and must not take the links as settled.
+    linkedHwmon(1, 'acpitz', 'devices/virtual/thermal/thermal_zone0', { temp1_input: 49800 });
+    const p = new CpuTempProvider(base, () => now);
+    const dir = path.join(k10, 'hwmon', 'hwmon5');
+    fs.mkdirSync(path.join(base, dir), { recursive: true });
+    fs.symlinkSync(path.join(base, dir), path.join(base, 'class/hwmon/hwmon5'));
+    now += 60_000;
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8', 'no attributes yet');
+    write(dir, { name: 'k10temp' }, base);
+    now += 60_000;
+    assert.equal(reading(p), 'acpitz/temp1_input 49.8', '`name` but no input yet');
+    write(dir, { temp1_input: 62000, temp1_label: 'Tctl' }, base);
+    now += 60_000;
+    assert.equal(reading(p), 'k10temp/Tctl 62', 'found with the links unchanged');
     p.dispose();
   });
 

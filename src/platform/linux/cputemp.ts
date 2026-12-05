@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import type { CpuTempInfo } from '../../types.js';
-import { exists, listDir, plausibleLimit, readInt, readText, realpath, SysfsAttribute } from './sysfs.js';
+import { classLinks, exists, listDir, plausibleLimit, readInt, readText, realpath, SysfsAttribute } from './sysfs.js';
 import { monotonicNow, NEVER } from '../../clock.js';
 
 /**
@@ -62,6 +62,12 @@ export class CpuTempProvider {
   /** Failed reads in a row of {@link sensor}. */
   private failedReads = 0;
   private lastDiscoveryAt = NEVER; // set by the scan in the constructor
+  /**
+   * {@link classLinks} of hwmon and thermal at the last complete scan, or `null`: the next scan runs in
+   * full. The rescans of a fallback (or of no sensor) run on the extension host thread once a minute and
+   * stop at this comparison when no device was added, removed or replaced.
+   */
+  private lastLinks: string | null = null;
   /** Cache of {@link cached}: the latest reading with its sequence number, and when it was read. */
   private last: CpuTempInfo | null = null;
   private lastAt = NEVER;
@@ -86,7 +92,12 @@ export class CpuTempProvider {
    */
   private discoverSensor(): void {
     this.lastDiscoveryAt = this.now();
-    const found = this.findSensor();
+    const links = `${classLinks(path.join(this.sysRoot, 'class', 'hwmon'))}\n\n${classLinks(path.join(this.sysRoot, 'class', 'thermal'))}`;
+    if (links === this.lastLinks) {
+      return; // the same devices as at the last complete scan: the same sensor would be found
+    }
+    const { sensor: found, complete } = this.findSensor();
+    this.lastLinks = complete ? links : null;
     if (found && this.sensor && found.key === this.sensor.key) {
       return; // the new SysfsAttribute was never opened: nothing to close
     }
@@ -97,23 +108,31 @@ export class CpuTempProvider {
 
   /**
    * Scans hwmon and thermal zone directories to locate the primary CPU die sensor.
+   *
+   * @returns The sensor, and whether the scan saw every device complete: not when an hwmon is caught
+   *   between its class link and its attributes (created first by the kernel), or gone since the listing.
    */
-  private findSensor(): DiscoveredSensor | null {
+  private findSensor(): { sensor: DiscoveredSensor | null; complete: boolean } {
     const hwmonBase = path.join(this.sysRoot, 'class', 'hwmon');
 
     let amdSensor: DiscoveredSensor | null = null;
     let intelSensor: DiscoveredSensor | null = null;
     let genericHwmonSensor: DiscoveredSensor | null = null;
+    let complete = true;
 
     for (const dir of listDir(hwmonBase)) {
       const dirPath = realpath(path.join(hwmonBase, dir));
       const name = dirPath === null ? undefined : readText(path.join(dirPath, 'name'))?.toLowerCase();
       if (dirPath === null || name === undefined) {
+        complete = false;
         continue;
       }
 
       const found = findTempInHwmon(dirPath, name);
       if (!found) {
+        if (isCpuCandidate(name)) {
+          complete = false; // a CPU driver without its temperature inputs yet
+        }
         continue;
       }
 
@@ -122,14 +141,14 @@ export class CpuTempProvider {
         break; // AMD high-priority match found!
       } else if (name === 'coretemp') {
         intelSensor = { ...found, primary: true };
-      } else if (!genericHwmonSensor && (name.includes('cpu') || name === 'acpitz')) {
+      } else if (!genericHwmonSensor && isCpuCandidate(name)) {
         genericHwmonSensor = found;
       }
     }
 
     const hwmonSensor = amdSensor ?? intelSensor ?? genericHwmonSensor;
     if (hwmonSensor) {
-      return hwmonSensor;
+      return { sensor: hwmonSensor, complete };
     }
 
     // Fallback: /sys/class/thermal/thermal_zone0/temp
@@ -137,21 +156,23 @@ export class CpuTempProvider {
     const thermalZonePath = zoneDir === null ? null : path.join(zoneDir, 'temp');
     if (zoneDir !== null && thermalZonePath !== null && exists(thermalZonePath)) {
       const type = path.join(zoneDir, 'type');
-      return {
+      const sensor: DiscoveredSensor = {
         input: new SysfsAttribute(thermalZonePath, sameText(type)),
         key: sensorKey(thermalZonePath, type),
         sensorName: 'acpi',
         sensorLabel: 'thermal_zone0',
         critCelsius: criticalTripPoint(zoneDir),
       };
+      return { sensor, complete };
     }
-    return null;
+    return { sensor: null, complete: complete && zoneDir === null }; // a zone without its `temp` yet: scanned again
   }
 
-  /** Closes the open sensor file. */
+  /** Closes the open sensor file. The next scan runs in full (also after failed reads: same devices). */
   public dispose(): void {
     this.sensor?.input.close();
     this.sensor = null;
+    this.lastLinks = null;
   }
 
   /**
@@ -226,6 +247,11 @@ export class CpuTempProvider {
     }
     return result;
   }
+}
+
+/** Whether an hwmon of this name can be the CPU sensor (the CPU drivers and the fallbacks). */
+function isCpuCandidate(name: string): boolean {
+  return name === 'k10temp' || name === 'zenpower' || name === 'coretemp' || name.includes('cpu') || name === 'acpitz';
 }
 
 /** An identity check: the file still reads as it did now (hwmon `name`, thermal zone `type`). */
