@@ -3,7 +3,7 @@ import type { CpuFreqInfo } from '../../types.js';
 import { attribute, closeDropped, listDir, realpath, type SysfsAttribute } from './sysfs.js';
 import { monotonicNow, NEVER } from '../../clock.js';
 
-/** Interval between core scans (only cores exposing cpufreq are read on each tick). */
+/** Interval between core scans (only cores exposing cpufreq are read at each sample). */
 const REDISCOVERY_INTERVAL_MS = 60_000;
 
 /**
@@ -16,6 +16,7 @@ const REDISCOVERY_INTERVAL_MS = 60_000;
 export class CpuFreqProvider {
   /** One entry per cpufreq policy, with the cores it drives. */
   private policies: { coreIndexes: number[]; freq: SysfsAttribute }[] = [];
+  /** Highest logical core index with cpufreq (-1 when none): sizes the per-core result. */
   private maxCoreIndex = -1;
   /** Last discovery time: cores are rescanned once a minute (hotplug; no cpufreq on VMs and containers). */
   private lastDiscoveryAt = NEVER; // set by the scan in the constructor
@@ -57,7 +58,7 @@ export class CpuFreqProvider {
         if (policy) {
           policy.coreIndexes.push(coreIndex);
         } else {
-          // Only cores that expose cpufreq: otherwise every tick would pay a failing read per core.
+          // Only cores that expose cpufreq: otherwise every sample would pay a failing read per core.
           const freq = attribute(policyDir, 'scaling_cur_freq', reuse);
           if (!freq) {
             continue;
@@ -105,7 +106,7 @@ export class CpuFreqProvider {
     const maxCoreIndex = this.maxCoreIndex;
 
     for (const { coreIndexes, freq } of this.policies) {
-      // NaN when the cores are offline, sleeping, or parked (ENOENT): ignored for this tick
+      // NaN when the cores are offline, sleeping, or parked (ENOENT): ignored for this sample
       const khz = freq.readInt();
       if (!Number.isNaN(khz) && khz > 0) {
         const hz = khz * 1000;

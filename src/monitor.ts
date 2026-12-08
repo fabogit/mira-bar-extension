@@ -26,8 +26,9 @@ const SCHEDULE_SLACK_MS = 25;
 
 /**
  * Sources refreshed off the event loop this long before their read:
- * - temperature: a background sensor pass (macOS ~16-18 ms on an M4; Linux component sensors), so the
- *   read shows a reading taken just before it instead of one a whole interval old;
+ * - temperature (requestTempRefresh, macOS and Linux): a background sensor pass (macOS: the HID sensors,
+ *   ~16-19 ms of wall time on an M4; Linux: the component sensors), so the read shows a reading taken
+ *   just before it instead of one a whole interval old;
  * - battery (Linux ACPI): one read on the libuv pool pays the embedded controller query (~250 µs once
  *   the driver's 1 s cache has expired), so the read on this thread is served from the cache (#40).
  */
@@ -54,6 +55,7 @@ const FIRST_CPU_DELTA_MS = 500;
 /** Disk requests allowed in flight at once: the current one plus one superseded (possibly hung) one. */
 const MAX_DISK_IN_FLIGHT = 2;
 
+/** A per-section time table with no read yet (NEVER everywhere). */
 const never = (): Record<SectionId, number> => ({ cpu: NEVER, freq: NEVER, temp: NEVER, mem: NEVER, battery: NEVER, disk: NEVER });
 
 /**
@@ -67,9 +69,13 @@ const never = (): Record<SectionId, number> => ({ cpu: NEVER, freq: NEVER, temp:
  * time shown in the tooltips.
  */
 export class StatusBarMonitor implements vscode.Disposable {
+  /** The metric widgets, recreated when their placement changes. */
   private items: Record<SectionId, vscode.StatusBarItem>;
+  /** The gear widget, or null when mirabar.show.settings is off. */
   private settingsItem: vscode.StatusBarItem | null = null;
+  /** Widgets currently shown (show() called, hide() not yet). */
   private readonly shown = new Set<vscode.StatusBarItem>();
+  /** The one timer of the schedule, armed by schedule() at the earliest deadline (null when none runs). */
   private timer: NodeJS.Timeout | null = null;
   private disposed = false;
   /** Monotonic time of the last read per section (NEVER before the first): the status bar schedule. */
@@ -86,6 +92,7 @@ export class StatusBarMonitor implements vscode.Disposable {
    * a new request whose result replaces the stale one.
    */
   private diskPending: { seq: number; key: string; withTooltip: boolean } | null = null;
+  /** Sequence number of the last disk request started: a result is used only if it is still the pending one. */
   private diskSeq = 0;
   /**
    * Disk requests started and not yet settled, superseded ones included. Each hung statfs holds a libuv
@@ -97,6 +104,15 @@ export class StatusBarMonitor implements vscode.Disposable {
   /** The provider reports the system load instead of the CPU frequency (labels, load format option). */
   private readonly isDarwin: boolean;
 
+  /**
+   * Creates the widgets, reads every visible section once and starts the schedule.
+   *
+   * @param provider - Platform telemetry source.
+   * @param diskProvider - Disk space source (async, off the event loop).
+   * @param log - Where read errors are logged, once in a row per section.
+   * @param config - Initial configuration (replaced by applyConfig()).
+   * @param clock - Monotonic and wall clock (default: the system clocks; a fake in tests).
+   */
   constructor(
     private readonly provider: TelemetryPlatformProvider,
     private readonly diskProvider: DiskProvider,
@@ -142,6 +158,7 @@ export class StatusBarMonitor implements vscode.Disposable {
     this.run(true);
   }
 
+  /** Stops the timer, drops the pending disk request, disposes the widgets and the provider. Safe to call twice. */
   public dispose(): void {
     if (this.disposed) {
       return;
@@ -161,6 +178,8 @@ export class StatusBarMonitor implements vscode.Disposable {
   /**
    * Creates the metric widgets (plus the optional gear widget at the end) in the configured order.
    * VS Code places higher priorities further left on both sides, so priorities decrease along the order.
+   *
+   * @returns The metric widgets by section (the gear widget is kept in `settingsItem`).
    */
   private createItems(): Record<SectionId, vscode.StatusBarItem> {
     const config = this.config;
@@ -189,6 +208,7 @@ export class StatusBarMonitor implements vscode.Disposable {
     return created;
   }
 
+  /** Disposes the metric widgets and the gear widget. */
   private disposeItems(): void {
     for (const item of Object.values(this.items)) {
       item.dispose();
@@ -200,6 +220,7 @@ export class StatusBarMonitor implements vscode.Disposable {
     }
   }
 
+  /** Hides a section's widget if it is shown. */
   private hide(section: SectionId): void {
     const item = this.items[section];
     if (this.shown.delete(item)) {
@@ -210,6 +231,10 @@ export class StatusBarMonitor implements vscode.Disposable {
   /**
    * Writes a rendered section to its widget, touching only what changed: rewriting an unchanged
    * text or tooltip makes VS Code re-render the item and closes an open hover.
+   *
+   * @param section - Section whose widget is written (and shown if it was hidden).
+   * @param rendered - Text and tooltip; a null tooltip leaves the current one untouched.
+   * @param at - Monotonic time of the reading, recorded as the last tooltip rebuild when a tooltip is written.
    */
   private apply(section: SectionId, rendered: Rendered, at: number): void {
     const item = this.items[section];
@@ -231,6 +256,11 @@ export class StatusBarMonitor implements vscode.Disposable {
 
   // --- schedule ------------------------------------------------------------------------------------
 
+  /**
+   * Whether a section is shown: enabled in the configuration and, for the battery, present on the machine.
+   *
+   * @param section - Section to check.
+   */
   private visible(section: SectionId): boolean {
     const c = this.config;
     switch (section) {
@@ -260,6 +290,9 @@ export class StatusBarMonitor implements vscode.Disposable {
    * When the refresh ahead of a section's next read is due, or null when there is none to request:
    * temperature (macOS sensors, Linux components) at intervals of 400 ms or more, battery at
    * BATTERY_PREFETCH_MIN_MS or more; at most one per read.
+   *
+   * @param section - Section whose source can be refreshed ahead of the read.
+   * @returns Monotonic time (PREFETCH_MS before the next read), or null when no refresh is to be requested.
    */
   private prefetchAt(section: PrefetchSection): number | null {
     const interval = this.config.statusBarMs[section];
@@ -276,6 +309,9 @@ export class StatusBarMonitor implements vscode.Disposable {
   /**
    * One wake-up: requests the refreshes ahead of a read that are due (temperature, battery), reads every
    * section whose status bar interval has elapsed (all of them when forced) and schedules the next wake-up.
+   * An error in one section is logged and does not stop the others.
+   *
+   * @param force - Read every visible section and rebuild every tooltip, whatever the intervals (no refresh ahead).
    */
   private run(force: boolean): void {
     if (this.disposed) {
@@ -314,8 +350,8 @@ export class StatusBarMonitor implements vscode.Disposable {
   }
 
   /**
-   * Arms one timer at the earliest deadline among the visible sections (none when all are hidden). A
-   * visible section never read (NEVER) is due at once.
+   * Arms one timer at the earliest deadline among the visible sections and the refreshes ahead of a read
+   * (none when all are hidden). A visible section never read (NEVER) is due at once.
    */
   private schedule(): void {
     let next = Number.POSITIVE_INFINITY;
@@ -341,6 +377,10 @@ export class StatusBarMonitor implements vscode.Disposable {
    * Whether a section's tooltip is rebuilt with the reading taken now.
    * Live: with every reading. Static: on click, and with auto-refresh at the read closest to the tooltip
    * interval (so the update time in the tooltip is always the time of its reading).
+   *
+   * @param section - Section to check.
+   * @param now - Monotonic time of the read.
+   * @param force - Click or command: always rebuild.
    */
   private tooltipDue(section: SectionId, now: number, force: boolean): boolean {
     const c = this.config;
@@ -353,7 +393,12 @@ export class StatusBarMonitor implements vscode.Disposable {
     return now - this.lastTooltipAt[section] >= c.tooltipMs[section] - c.statusBarMs[section] / 2;
   }
 
-  /** @param at - Monotonic time of the reading, shown as the wall-clock time it was taken. */
+  /**
+   * Builds what the renderers need besides the reading.
+   *
+   * @param at - Monotonic time of the reading, shown as the wall-clock time it was taken.
+   * @param section - Section to render (its status bar interval sets the clock precision; only 'cpu' gets the topology).
+   */
   private context(at: number, section: SectionId): RenderContext {
     const wallAt = this.clock.wallNow() - (this.clock.now() - at);
     return {
@@ -363,6 +408,14 @@ export class StatusBarMonitor implements vscode.Disposable {
     };
   }
 
+  /**
+   * Reads one section if it is due and writes the result to its widget: hides the widget when the section
+   * is not visible or the provider has no reading. The disk read is started here and rendered when it arrives.
+   *
+   * @param section - Section to process.
+   * @param now - Monotonic time of the wake-up.
+   * @param force - Read even if the interval has not elapsed, and rebuild the tooltip.
+   */
   private processSection(section: SectionId, now: number, force: boolean): void {
     if (!this.visible(section)) {
       this.hide(section);
@@ -437,7 +490,13 @@ export class StatusBarMonitor implements vscode.Disposable {
     }
   }
 
-  /** Starts a disk sample off the event loop turn; the widget is rendered when the result arrives. */
+  /**
+   * Starts a disk sample off the event loop turn; the widget is rendered when the result arrives. Does
+   * nothing while a request for the same paths is pending (its result serves this read too) or while
+   * MAX_DISK_IN_FLIGHT requests are unsettled.
+   *
+   * @param withTooltip - Whether the tooltip is rebuilt with the result.
+   */
   private readDisk(withTooltip: boolean): void {
     const drives = this.config.diskDrives;
     const defaultPath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '/';
@@ -486,6 +545,8 @@ export class StatusBarMonitor implements vscode.Disposable {
 /**
  * Tooltip Markdown whose `command:` links may run the extension's own commands only (not
  * `isTrusted = true`: a link that got into the text from outside would run any command of VS Code).
+ *
+ * @param value - Markdown text (theme icons enabled).
  */
 function trustedMarkdown(value: string): vscode.MarkdownString {
   const md = new vscode.MarkdownString(value, true);
@@ -496,7 +557,11 @@ function trustedMarkdown(value: string): vscode.MarkdownString {
 /**
  * Tooltip of the settings (gear) widget, as two tables: the sections (shown, status bar and tooltip
  * intervals in effect, in status bar order) and the display options with one-click toggles, plus a
- * link to the full panel. `isDarwin`: the provider reports the system load (TelemetryPlatformProvider.platformName).
+ * link to the full panel.
+ *
+ * @param config - Configuration in effect.
+ * @param isDarwin - The provider reports the system load instead of the CPU frequency (TelemetryPlatformProvider.platformName).
+ * @returns Markdown for the gear widget's tooltip.
  */
 function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): string {
   const mode = config.tooltipMode;

@@ -86,7 +86,7 @@ export interface CpuFreqInfo {
 /**
  * Represents system load average statistics (1m, 5m, 15m) and the core count that normalizes them.
  */
-interface CpuLoadInfo {
+export interface CpuLoadInfo {
   /** 1-minute exponential system load average. */
   load1: number;
   /** 5-minute exponential system load average. */
@@ -106,7 +106,10 @@ export type FreqOrLoadInfo = { kind: 'freq'; data: CpuFreqInfo } | { kind: 'load
  * Temperature of a component other than the CPU, with the limits its driver reports.
  */
 export interface TempSensorReading {
-  /** Row label in the tooltip (e.g. 'SSD nvme0', 'RAM DIMM 1', 'Wi-Fi', 'Battery Cell'). */
+  /**
+   * Row label in the tooltip (e.g. 'NVMe SSD', 'RAM DIMM 1', 'Wi-Fi', 'Battery Cell'); a kind with
+   * several sensors gets a device id or number after its name.
+   */
   label: string;
 
   /**

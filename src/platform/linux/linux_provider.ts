@@ -10,6 +10,7 @@ import { monotonicNow } from '../../clock.js';
 
 /** Component readings older than this many temperature intervals are not shown (stuck device). */
 const COMPONENT_STALE_INTERVALS = 3;
+/** Floor, in ms, of the age beyond which component readings are not shown (see COMPONENT_STALE_INTERVALS). */
 const COMPONENT_STALE_MIN_MS = 5000;
 
 /** Where the Linux provider reads from (tests pass mocked trees and a driven clock). */
@@ -29,13 +30,22 @@ export class LinuxTelemetryProvider implements TelemetryPlatformProvider {
   public readonly platformName = 'linux' as const;
 
   private readonly now: () => number;
+  /** CPU usage from /proc/stat. */
   private readonly cpu: CpuProvider;
+  /** CPU frequency from cpufreq. */
   private readonly freq: CpuFreqProvider;
+  /** CPU package temperature (synchronous). */
   private readonly temp: CpuTempProvider;
+  /** SSD, RAM, Wi-Fi and battery temperatures (asynchronous). */
   private readonly components: ComponentTempProvider;
+  /** RAM and swap from /proc/meminfo. */
   private readonly mem: MemoryProvider;
+  /** Battery from power_supply. */
   private readonly batt: BatteryProvider;
 
+  /**
+   * @param options - Roots of the sysfs and procfs trees and the monotonic clock (all default to the real ones).
+   */
   constructor({ sysRoot = '/sys', procRoot = '/proc', now = monotonicNow }: LinuxProviderOptions = {}) {
     this.now = now;
     this.cpu = new CpuProvider(procRoot);
@@ -70,7 +80,8 @@ export class LinuxTelemetryProvider implements TelemetryPlatformProvider {
 
   /**
    * Starts an asynchronous pass over the component sensors (SSD, RAM, Wi-Fi, battery) without waiting
-   * for it. The monitor calls it shortly before a temperature read, so that read shows fresh values.
+   * for it (no pass runs with mirabar.temperature.componentSensors 'off' or while one is in progress).
+   * The monitor calls it shortly before a temperature read, so that read shows fresh values.
    */
   public requestTempRefresh(): void {
     void this.components.refresh();
@@ -79,6 +90,8 @@ export class LinuxTelemetryProvider implements TelemetryPlatformProvider {
   /**
    * Applies mirabar.temperature.componentSensors: 'awake' skips runtime-suspended devices, 'always'
    * reads every sensor, 'off' reads none (the CPU sensor only). Takes effect at the next pass.
+   *
+   * @param mode - New value of mirabar.temperature.componentSensors.
    */
   public setComponentSensors(mode: ComponentSensorsMode): void {
     this.components.setMode(mode);
@@ -137,7 +150,10 @@ export class LinuxTelemetryProvider implements TelemetryPlatformProvider {
     return this.batt.isAvailable;
   }
 
-  /** Refreshes the battery driver's cache off the thread before the next sampleBattery() (issue #40). */
+  /**
+   * Refreshes the battery driver's cache off the thread before the next sampleBattery() (issue #40).
+   * The monitor calls it shortly before a battery read, from a 1 s interval up.
+   */
   public requestBatteryRefresh(): void {
     this.batt.requestRefresh();
   }

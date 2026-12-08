@@ -54,6 +54,7 @@ const STATUS_RANK: Record<string, number> = {
 /**
  * Validates an estimate in minutes.
  *
+ * @param minutes - Estimate as computed or reported by the driver.
  * @returns Whole minutes (at least 1), or `null` if not positive or above `MAX_ESTIMATE_MINUTES`.
  */
 function plausibleMinutes(minutes: number): number | null {
@@ -85,7 +86,9 @@ function plausibleMinutes(minutes: number): number | null {
  * else remaining energy over `power_now` or remaining charge over `current_now` (summed over batteries).
  */
 export class BatteryProvider {
+  /** System batteries found by the last discovery, with their open attributes. */
   private batteries: readonly BatteryFiles[] = [];
+  /** Monotonic time of the last discovery, as set by the scan in the constructor (rescans are due after REDISCOVERY_INTERVAL_MS). */
   private lastDiscoveryAt = NEVER; // set by the scan in the constructor
   /** {@link classLinks} of power_supply at the last complete scan, or `null`: the next rescan runs in full. */
   private lastLinks: string | null = null;
@@ -106,6 +109,8 @@ export class BatteryProvider {
   /**
    * Indicates whether at least one battery device is present on this host. Checking rescans at most
    * once a minute (the monitor checks before each battery read).
+   *
+   * @returns `true` if the last discovery found a system battery.
    */
   public get isAvailable(): boolean {
     if (this.now() - this.lastDiscoveryAt >= REDISCOVERY_INTERVAL_MS) {
@@ -118,6 +123,7 @@ export class BatteryProvider {
    * Discovers battery nodes under `/sys/class/power_supply/`. The same set of batteries as before keeps
    * the current list and its open files; another set gets a new list, which keeps the attributes of
    * the batteries still present (same file, same descriptor) and closes those of the batteries gone.
+   * A scan that caught an entry half created is not trusted: the next one runs in full.
    */
   private discoverBatteries(): void {
     this.lastDiscoveryAt = this.now();
@@ -203,7 +209,8 @@ export class BatteryProvider {
   }
 
   /**
-   * Reads battery capacity percentage and charging status.
+   * Reads battery capacity percentage, charging status, time remaining, capacities and cycles, summed or
+   * combined over the batteries (the percentage is weighted by capacity when the capacity files exist).
    *
    * @returns Aggregated battery state, or `null` if no battery exists or reading fails.
    */
@@ -322,6 +329,8 @@ export class BatteryProvider {
    *
    * @param charging - Direction of the estimate.
    * @param hasCapacityData - Whether `currentCapacity` and `maxCapacity` were read (µWh or µAh, summed).
+   * @param currentCapacity - Charge now, summed over the batteries (µWh or µAh).
+   * @param maxCapacity - Charge when full, summed over the batteries (µWh or µAh).
    * @returns Whole minutes, or `null` without a usable source (no rate, rate 0, implausible result).
    */
   private timeRemaining(charging: boolean, hasCapacityData: boolean, currentCapacity: number, maxCapacity: number): number | null {
@@ -358,6 +367,11 @@ export class BatteryProvider {
 /**
  * The `<prefix>_now` / `<prefix>_full` pair of a battery, with its design capacity and rate.
  *
+ * @param dir - Canonical path of the battery.
+ * @param prefix - 'energy' (µWh) or 'charge' (µAh): the attribute family to look for.
+ * @param rate - Rate attribute matching the family: `power_now` (µW) or `current_now` (µA).
+ * @param capacityUnit - Unit reported for the family: 'mWh' for energy, 'mAh' for charge.
+ * @param reuse - Open attributes of the previous scan by file, kept instead of opened again.
  * @returns The attributes, or `undefined` if the pair is incomplete (the battery reports the other unit).
  */
 function capacityFiles(
@@ -377,7 +391,11 @@ function capacityFiles(
   return { currentCapacity, maxCapacity, capacityUnit, ...(designCapacity && { designCapacity }), ...(rateFile && { rate: rateFile }) };
 }
 
-/** The attributes of a battery. */
+/**
+ * The attributes of a battery (every field holding one), to share or close them across scans.
+ *
+ * @param bat - Battery descriptor.
+ */
 function attributesOf(bat: BatteryFiles): SysfsAttribute[] {
   return Object.values(bat).filter((value): value is SysfsAttribute => value instanceof SysfsAttribute);
 }
