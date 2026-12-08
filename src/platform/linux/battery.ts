@@ -9,21 +9,21 @@ import { monotonicNow, NEVER } from '../../clock.js';
 interface BatteryFiles {
   /** Canonical path of the battery (`/sys/devices/.../power_supply/BAT0`): its identity across scans. */
   readonly dir: string;
-  /** Integer percentage capacity (`capacity`). */
-  readonly capacity: SysfsAttribute;
+  /** Charge level in percent (`capacity`). */
+  readonly percent: SysfsAttribute;
   /** String charging state (`status`), if present. */
   readonly status?: SysfsAttribute;
-  /** energy_now or charge_now (if present for weighted capacity). */
-  readonly energyNow?: SysfsAttribute;
-  /** energy_full or charge_full (if present for weighted capacity). */
-  readonly energyFull?: SysfsAttribute;
-  /** energy_full_design or charge_full_design. */
-  readonly energyDesign?: SysfsAttribute;
+  /** Charge now, in `capacityUnit`: `energy_now` or `charge_now` (if present, for the weighted level). */
+  readonly currentCapacity?: SysfsAttribute;
+  /** Charge when full, in `capacityUnit`: `energy_full` or `charge_full` (if present, for the weighted level). */
+  readonly maxCapacity?: SysfsAttribute;
+  /** Design charge when full, in `capacityUnit`: `energy_full_design` or `charge_full_design`. */
+  readonly designCapacity?: SysfsAttribute;
   /** cycle_count, if present. */
   readonly cycleCount?: SysfsAttribute;
   /** Unit indicator ('mAh' for charge_*, 'mWh' for energy_*). */
-  readonly unit?: 'mAh' | 'mWh';
-  /** power_now (µW, with energy_*) or current_now (µA, with charge_*), matching `unit`. */
+  readonly capacityUnit?: 'mAh' | 'mWh';
+  /** power_now (µW, with energy_*) or current_now (µA, with charge_*), matching `capacityUnit`. */
   readonly rate?: SysfsAttribute;
   /** time_to_empty_now (seconds), if the driver estimates it. */
   readonly timeToEmpty?: SysfsAttribute;
@@ -158,8 +158,8 @@ export class BatteryProvider {
     const reuse = new Map(previous.map((attr) => [attr.file, attr]));
     const found: BatteryFiles[] = [];
     for (const batDir of dirs) {
-      const capacity = attribute(batDir, 'capacity', reuse);
-      if (!capacity) {
+      const percent = attribute(batDir, 'capacity', reuse);
+      if (!percent) {
         continue; // removed since the stat above
       }
       // An absent file leaves its property out (exactOptionalPropertyTypes): `attr && { key: attr }`.
@@ -169,9 +169,9 @@ export class BatteryProvider {
       const timeToFull = attribute(batDir, 'time_to_full_now', reuse);
       found.push({
         dir: batDir,
-        capacity,
+        percent,
         ...(status && { status }),
-        ...(energyFiles(batDir, 'energy', 'power_now', 'mWh', reuse) ?? energyFiles(batDir, 'charge', 'current_now', 'mAh', reuse)),
+        ...(capacityFiles(batDir, 'energy', 'power_now', 'mWh', reuse) ?? capacityFiles(batDir, 'charge', 'current_now', 'mAh', reuse)),
         ...(cycleCount && { cycleCount }),
         ...(timeToEmpty && { timeToEmpty }),
         ...(timeToFull && { timeToFull }),
@@ -189,7 +189,7 @@ export class BatteryProvider {
    */
   public requestRefresh(): void {
     for (const bat of this.batteries) {
-      bat.capacity.refreshAsync();
+      bat.percent.refreshAsync();
     }
   }
 
@@ -212,10 +212,10 @@ export class BatteryProvider {
       return null;
     }
 
-    let totalEnergyNow = 0;
-    let totalEnergyFull = 0;
-    let totalEnergyDesign = 0;
-    let hasEnergyData = false;
+    let totalCurrent = 0;
+    let totalMax = 0;
+    let totalDesign = 0;
+    let hasCapacityData = false;
     let hasDesignData = false;
     let detectedUnit: 'mAh' | 'mWh' = 'mAh';
     let totalCycles = 0;
@@ -227,22 +227,22 @@ export class BatteryProvider {
 
     // An unreadable attribute (NaN, null: battery removed, ENODATA) is skipped; the others still count.
     for (const bat of this.batteries) {
-      if (bat.unit) {
-        detectedUnit = bat.unit;
+      if (bat.capacityUnit) {
+        detectedUnit = bat.capacityUnit;
       }
-      if (bat.energyNow && bat.energyFull) {
-        const now = bat.energyNow.readInt();
-        const full = bat.energyFull.readInt();
+      if (bat.currentCapacity && bat.maxCapacity) {
+        const now = bat.currentCapacity.readInt();
+        const full = bat.maxCapacity.readInt();
         if (!Number.isNaN(now) && !Number.isNaN(full) && full > 0) {
-          totalEnergyNow += now;
-          totalEnergyFull += full;
-          hasEnergyData = true;
+          totalCurrent += now;
+          totalMax += full;
+          hasCapacityData = true;
         }
       }
-      if (bat.energyDesign) {
-        const design = bat.energyDesign.readInt();
+      if (bat.designCapacity) {
+        const design = bat.designCapacity.readInt();
         if (!Number.isNaN(design) && design > 0) {
-          totalEnergyDesign += design;
+          totalDesign += design;
           hasDesignData = true;
         }
       }
@@ -254,7 +254,7 @@ export class BatteryProvider {
         }
       }
 
-      const cap = bat.capacity.readInt();
+      const cap = bat.percent.readInt();
       if (!Number.isNaN(cap)) {
         fallbackPercentSum += cap;
         fallbackCount++;
@@ -267,8 +267,8 @@ export class BatteryProvider {
     }
 
     let percent = 0;
-    if (hasEnergyData && totalEnergyFull > 0) {
-      percent = Math.min(100, Math.max(0, Math.round((totalEnergyNow / totalEnergyFull) * 100)));
+    if (hasCapacityData && totalMax > 0) {
+      percent = Math.min(100, Math.max(0, Math.round((totalCurrent / totalMax) * 100)));
     } else if (fallbackCount > 0) {
       percent = Math.min(100, Math.max(0, Math.round(fallbackPercentSum / fallbackCount)));
     } else {
@@ -287,7 +287,7 @@ export class BatteryProvider {
 
     // Full, Not charging, Unknown: no time. Discharging without an estimate: -1 (as macOS, "Estimating...").
     if (isCharging || combinedStatus === 'Discharging') {
-      const minutes = this.timeRemaining(isCharging, hasEnergyData, totalEnergyNow, totalEnergyFull);
+      const minutes = this.timeRemaining(isCharging, hasCapacityData, totalCurrent, totalMax);
       if (minutes !== null) {
         result.timeRemainingMinutes = minutes;
       } else if (!isCharging) {
@@ -295,15 +295,15 @@ export class BatteryProvider {
       }
     }
 
-    if (hasEnergyData && totalEnergyFull > 0) {
+    if (hasCapacityData && totalMax > 0) {
       // Sysfs values are in µAh or µWh, convert to mAh or mWh
-      result.currentCapacity = Math.round(totalEnergyNow / 1000);
-      result.maxCapacity = Math.round(totalEnergyFull / 1000);
+      result.currentCapacity = Math.round(totalCurrent / 1000);
+      result.maxCapacity = Math.round(totalMax / 1000);
       result.capacityUnit = detectedUnit;
 
-      if (hasDesignData && totalEnergyDesign > 0) {
-        result.designCapacity = Math.round(totalEnergyDesign / 1000);
-        result.healthPercent = Math.min(100, Math.max(0, (totalEnergyFull / totalEnergyDesign) * 100));
+      if (hasDesignData && totalDesign > 0) {
+        result.designCapacity = Math.round(totalDesign / 1000);
+        result.healthPercent = Math.min(100, Math.max(0, (totalMax / totalDesign) * 100));
       }
     }
 
@@ -321,10 +321,10 @@ export class BatteryProvider {
    * cannot be combined (they may discharge one after the other or together).
    *
    * @param charging - Direction of the estimate.
-   * @param hasEnergyData - Whether `energyNow` and `energyFull` were read (µWh or µAh, summed).
+   * @param hasCapacityData - Whether `currentCapacity` and `maxCapacity` were read (µWh or µAh, summed).
    * @returns Whole minutes, or `null` without a usable source (no rate, rate 0, implausible result).
    */
-  private timeRemaining(charging: boolean, hasEnergyData: boolean, energyNow: number, energyFull: number): number | null {
+  private timeRemaining(charging: boolean, hasCapacityData: boolean, currentCapacity: number, maxCapacity: number): number | null {
     const single = this.batteries.length === 1 ? this.batteries[0] : undefined;
     const time = charging ? single?.timeToFull : single?.timeToEmpty;
     if (time) {
@@ -334,7 +334,7 @@ export class BatteryProvider {
       }
     }
 
-    if (!hasEnergyData) {
+    if (!hasCapacityData) {
       return null;
     }
     let rate = 0;
@@ -351,7 +351,7 @@ export class BatteryProvider {
       return null;
     }
     // µWh / µW or µAh / µA: hours.
-    return plausibleMinutes(((charging ? energyFull - energyNow : energyNow) / rate) * 60);
+    return plausibleMinutes(((charging ? maxCapacity - currentCapacity : currentCapacity) / rate) * 60);
   }
 }
 
@@ -360,21 +360,21 @@ export class BatteryProvider {
  *
  * @returns The attributes, or `undefined` if the pair is incomplete (the battery reports the other unit).
  */
-function energyFiles(
+function capacityFiles(
   dir: string,
   prefix: 'energy' | 'charge',
   rate: 'power_now' | 'current_now',
-  unit: 'mWh' | 'mAh',
+  capacityUnit: 'mWh' | 'mAh',
   reuse: ReadonlyMap<string, SysfsAttribute>
-): Pick<BatteryFiles, 'energyNow' | 'energyFull' | 'energyDesign' | 'unit' | 'rate'> | undefined {
-  const energyNow = attribute(dir, `${prefix}_now`, reuse);
-  const energyFull = attribute(dir, `${prefix}_full`, reuse);
-  if (!energyNow || !energyFull) {
+): Pick<BatteryFiles, 'currentCapacity' | 'maxCapacity' | 'designCapacity' | 'capacityUnit' | 'rate'> | undefined {
+  const currentCapacity = attribute(dir, `${prefix}_now`, reuse);
+  const maxCapacity = attribute(dir, `${prefix}_full`, reuse);
+  if (!currentCapacity || !maxCapacity) {
     return undefined;
   }
-  const energyDesign = attribute(dir, `${prefix}_full_design`, reuse);
+  const designCapacity = attribute(dir, `${prefix}_full_design`, reuse);
   const rateFile = attribute(dir, rate, reuse);
-  return { energyNow, energyFull, unit, ...(energyDesign && { energyDesign }), ...(rateFile && { rate: rateFile }) };
+  return { currentCapacity, maxCapacity, capacityUnit, ...(designCapacity && { designCapacity }), ...(rateFile && { rate: rateFile }) };
 }
 
 /** The attributes of a battery. */

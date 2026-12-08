@@ -112,7 +112,7 @@ test('minimums per platform', (t) => {
   const all = (ms) => ({ cpu: ms, freq: ms, temp: ms, mem: ms, battery: ms, disk: ms });
   assert.deepEqual(config.measuredMinimums('darwin'), { ...all(200), temp: 8400 }, 'macOS minimums unchanged');
   const linux = config.measuredMinimums('linux');
-  for (const section of config.TOOLTIP_SECTIONS) {
+  for (const section of config.SECTIONS) {
     assert.ok(linux[section] >= 200 && linux[section] % 100 === 0, `linux ${section}: ${linux[section]} ms`);
     assert.equal(
       config.measuredMinimums('win32')[section],
@@ -125,7 +125,7 @@ test('minimums per platform', (t) => {
     }
   }
   assert.ok(linux.temp < 8400, 'linux temperature below the macOS minimum');
-  for (const section of config.TOOLTIP_SECTIONS) {
+  for (const section of config.SECTIONS) {
     assert.ok(
       config.DEFAULT_STATUS_BAR_MS[section] >= Math.max(...['darwin', 'linux', 'win32'].map((p) => config.measuredMinimums(p)[section])),
       `default ${section} not below any platform's minimum`
@@ -134,7 +134,7 @@ test('minimums per platform', (t) => {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).contributes.configuration.properties;
   assert.deepEqual(pkg['mirabar.statusBarMs'].default, config.DEFAULT_STATUS_BAR_MS, 'package.json statusBarMs default = config.ts');
   assert.deepEqual(pkg['mirabar.tooltipMs'].default, config.DEFAULT_TOOLTIP_MS, 'package.json tooltipMs default = config.ts');
-  t.diagnostic(`this host (${process.platform}): ${config.TOOLTIP_SECTIONS.map((x) => `${x} ${MIN[x]}`).join(', ')}`);
+  t.diagnostic(`this host (${process.platform}): ${config.SECTIONS.map((x) => `${x} ${MIN[x]}`).join(', ')}`);
 });
 
 // Settings validated on read: an invalid value falls back to the default and is logged once.

@@ -49,7 +49,7 @@ interface ComponentSensor {
 }
 
 /** Latest pass over the component sensors. */
-export interface ComponentReadings {
+interface ComponentReadings {
   /** Time the pass started (monotonic ms, src/clock.ts). */
   at: number;
   sensors: TempSensorReading[];

@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import type { CpuTempInfo } from '../../types.js';
+import type { TemperatureInfo } from '../../types.js';
 import { classLinks, exists, listDir, plausibleLimit, readInt, readText, realpath, SysfsAttribute } from './sysfs.js';
 import { monotonicNow, NEVER } from '../../clock.js';
 
@@ -69,7 +69,7 @@ export class CpuTempProvider {
    */
   private lastLinks: string | null = null;
   /** Cache of {@link cached}: the latest reading with its sequence number, and when it was read. */
-  private last: CpuTempInfo | null = null;
+  private last: TemperatureInfo | null = null;
   private lastAt = NEVER;
   private seq = 0;
 
@@ -207,7 +207,7 @@ export class CpuTempProvider {
    *
    * @returns Temperature metrics including value in °C, sensor name, and label, or `null` if reading fails.
    */
-  public sample(): CpuTempInfo | null {
+  public sample(): TemperatureInfo | null {
     const hadSensor = this.sensor !== null;
     let milliC = this.readSensor();
     if (hadSensor && !this.sensor) {
@@ -233,7 +233,7 @@ export class CpuTempProvider {
    * @param now - Time of the request (monotonic ms), from this provider's clock by default.
    * @returns A copy of the reading, or `null` if the latest read found no sensor or failed.
    */
-  public cached(maxAgeMs: number, now = this.now()): CpuTempInfo | null {
+  public cached(maxAgeMs: number, now = this.now()): TemperatureInfo | null {
     if (this.lastAt === NEVER || now - this.lastAt >= maxAgeMs) {
       const reading = this.sample();
       this.last = reading ? { ...reading, sampleSeq: ++this.seq } : null;
@@ -242,7 +242,7 @@ export class CpuTempProvider {
     if (!this.last) {
       return null;
     }
-    const result: CpuTempInfo = { ...this.last };
+    const result: TemperatureInfo = { ...this.last };
     if (now !== this.lastAt) {
       result.ageMs = now - this.lastAt;
     }

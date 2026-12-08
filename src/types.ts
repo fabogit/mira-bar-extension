@@ -86,7 +86,7 @@ export interface CpuFreqInfo {
 /**
  * Represents system load average statistics (1m, 5m, 15m) and the core count that normalizes them.
  */
-export interface CpuLoadInfo {
+interface CpuLoadInfo {
   /** 1-minute exponential system load average. */
   load1: number;
   /** 5-minute exponential system load average. */
@@ -123,9 +123,9 @@ export interface TempSensorReading {
 }
 
 /**
- * Represents CPU temperature measurements and hardware sensor identification.
+ * A temperature reading: the CPU's, with the sensor that gave it, plus what the platform adds (NAND, battery, component sensors).
  */
-export interface CpuTempInfo {
+export interface TemperatureInfo {
   /**
    * Temperature reading in degrees Celsius (°C) (die average on multi-sensor SoC).
    */

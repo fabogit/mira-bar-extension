@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { after, describe, test } from 'node:test';
 import * as vm from 'node:vm';
 import * as vscode from 'vscode';
-import { MAX_INTERVAL_MS, MAX_PRIORITY, measuredMinimums, MIN_INTERVAL_MS, MIN_PRIORITY, TOOLTIP_SECTIONS } from '../../src/config.js';
+import { MAX_INTERVAL_MS, MAX_PRIORITY, measuredMinimums, MIN_INTERVAL_MS, MIN_PRIORITY, SECTIONS } from '../../src/config.js';
 import { SettingsPanel } from '../../src/settings/panel.js';
 import { renderSettingsHtml } from '../../src/settings/panel_html.js';
 import { EDITABLE_SETTINGS, validateSetting } from '../../src/settings/schema.js';
@@ -67,11 +67,11 @@ describe('whitelist and package.json', () => {
           assert.deepEqual([schema.type, schema.items?.type], ['array', 'string'], spec.key);
           break;
         case 'order':
-          assert.deepEqual([schema.type, schema.items?.enum, schema.uniqueItems], ['array', [...TOOLTIP_SECTIONS], true], spec.key);
+          assert.deepEqual([schema.type, schema.items?.enum, schema.uniqueItems], ['array', [...SECTIONS], true], spec.key);
           break;
         case 'intervals':
           assert.equal(schema.type, 'object', spec.key);
-          assert.deepEqual(Object.keys(schema.properties!), [...TOOLTIP_SECTIONS], `${spec.key} sections`);
+          assert.deepEqual(Object.keys(schema.properties!), [...SECTIONS], `${spec.key} sections`);
           for (const [section, bounds] of Object.entries(schema.properties!)) {
             assert.deepEqual([bounds.type, bounds.minimum, bounds.maximum], ['number', MIN_INTERVAL_MS, MAX_INTERVAL_MS], `${spec.key}.${section}`);
           }

@@ -3,7 +3,7 @@
  * Markdown. Pure functions (no VS Code API, no sampling), so every section renders the same way
  * whatever schedule triggered it.
  */
-import type { MiraBarConfig, TooltipSection } from './config.js';
+import type { MiraBarConfig, SectionId } from './config.js';
 import {
   barCell,
   FREQ_TEXT_WIDTH,
@@ -20,7 +20,7 @@ import {
   type ColumnDef,
   type CoreLoad,
 } from './format.js';
-import type { BatteryInfo, CpuTempInfo, CpuUsageInfo, DiskDriveInfo, FreqOrLoadInfo, MemoryInfo } from './types.js';
+import type { BatteryInfo, CpuUsageInfo, DiskDriveInfo, FreqOrLoadInfo, MemoryInfo, TemperatureInfo } from './types.js';
 
 /** Output of a section renderer. */
 export interface Rendered {
@@ -40,7 +40,7 @@ export interface RenderContext {
 }
 
 /** Full section names, as in the settings panel ('freq' is system load on macOS, frequency on Linux). */
-export const SECTION_LABELS: Record<TooltipSection, (isDarwin: boolean) => string> = {
+export const SECTION_LABELS: Record<SectionId, (isDarwin: boolean) => string> = {
   cpu: () => 'CPU usage',
   freq: (isDarwin) => (isDarwin ? 'System load' : 'CPU frequency'),
   temp: () => 'Temperature',
@@ -54,7 +54,7 @@ export const SECTION_LABELS: Record<TooltipSection, (isDarwin: boolean) => strin
  *
  * @param updatedAt - Formatted time of the reading.
  */
-export function tooltipFooter(updatedAt: string): string[] {
+function tooltipFooter(updatedAt: string): string[] {
   return ['---', `*Updated at ${updatedAt}*`, '', '[$(gear) Settings](command:mirabar.openSettings) · [$(refresh) Refresh](command:mirabar.refresh)'];
 }
 
@@ -230,7 +230,7 @@ export function renderFreqOrLoad(info: FreqOrLoadInfo, ctx: RenderContext, withT
 }
 
 /** Temperature: SoC die average/peak, NAND and battery cell on macOS; CPU package and component sensors on Linux. */
-export function renderTemp(temp: CpuTempInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
+export function renderTemp(temp: TemperatureInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   const text = `$(flame) ${padNum(temp.tempCelsius.toFixed(2), 5)} C`;
   if (!withTooltip) {
     return { text, tooltip: null };

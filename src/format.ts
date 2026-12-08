@@ -192,7 +192,8 @@ export function renderMonospaceTable(leftTitle: string, rightTitle: string, left
 
 /**
  * Truncates a filesystem path preserving directory boundaries and at least one leading slash.
- * If space permits, additional parent directory segments are included.
+ * If space permits, additional parent directory segments are included. Exported for its unit tests:
+ * the renderers reach it through `renderDynamicAsciiTable` (`ColumnDef.truncatePath`).
  *
  * @param path - Absolute or relative filesystem path.
  * @param maxLength - Maximum allowed string length.

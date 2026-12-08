@@ -20,28 +20,26 @@ import {
   type TooltipMode,
 } from './types.js';
 
-/** Status bar sections that own a tooltip ('freq' is CPU frequency on Linux, system load on macOS). */
-export type TooltipSection = 'cpu' | 'freq' | 'temp' | 'mem' | 'battery' | 'disk';
+/** Id of a status bar section ('freq' is CPU frequency on Linux, system load on macOS). */
+export type SectionId = 'cpu' | 'freq' | 'temp' | 'mem' | 'battery' | 'disk';
 
-export const TOOLTIP_SECTIONS: readonly TooltipSection[] = ['cpu', 'freq', 'temp', 'mem', 'battery', 'disk'];
-
-/** Default left-to-right order of the status bar widgets (mirabar.order). */
-export const DEFAULT_WIDGET_ORDER: readonly TooltipSection[] = TOOLTIP_SECTIONS;
+/** Every section, in the default left-to-right order of the widgets. */
+export const SECTIONS: readonly SectionId[] = ['cpu', 'freq', 'temp', 'mem', 'battery', 'disk'];
 
 /**
  * Validates mirabar.order: keeps known, unique section ids in the given order and appends any
  * missing section in its default position, so a partial or invalid list never hides a widget.
  */
-export function readWidgetOrder(raw: unknown): TooltipSection[] {
-  const order: TooltipSection[] = [];
+export function readWidgetOrder(raw: unknown): SectionId[] {
+  const order: SectionId[] = [];
   if (Array.isArray(raw)) {
     for (const value of raw) {
-      if (typeof value === 'string' && (TOOLTIP_SECTIONS as readonly string[]).includes(value) && !order.includes(value as TooltipSection)) {
-        order.push(value as TooltipSection);
+      if (typeof value === 'string' && (SECTIONS as readonly string[]).includes(value) && !order.includes(value as SectionId)) {
+        order.push(value as SectionId);
       }
     }
   }
-  for (const section of DEFAULT_WIDGET_ORDER) {
+  for (const section of SECTIONS) {
     if (!order.includes(section)) {
       order.push(section);
     }
@@ -54,7 +52,7 @@ export const MIN_INTERVAL_MS = 200;
 export const MAX_INTERVAL_MS = 3_600_000;
 
 /** Platforms whose minimums have been measured. */
-export type MeasuredPlatform = 'darwin' | 'linux';
+type MeasuredPlatform = 'darwin' | 'linux';
 
 /**
  * Measured minimum status bar interval per platform and section, in milliseconds: the interval at which
@@ -63,7 +61,7 @@ export type MeasuredPlatform = 'darwin' | 'linux';
  * tooltips reuse the latest reading. The defaults keep the whole extension within the budget.
  * The rule and the measurements: docs/ARCHITECTURE.md, "Refresh Floors" (ADR-0010).
  */
-export const MEASURED_MIN_STATUS_BAR_MS: Readonly<Record<MeasuredPlatform, Readonly<Record<TooltipSection, number>>>> = {
+const MEASURED_MIN_STATUS_BAR_MS: Readonly<Record<MeasuredPlatform, Readonly<Record<SectionId, number>>>> = {
   /**
    * Apple M4, 2026-09-30, test/bench-darwin.mjs and test/bench-extension.mjs. Temperature: one sensor
    * pass costs 40.4 ms of CPU across the system (HID server and our worker thread) plus 1.1 ms in the
@@ -102,19 +100,19 @@ export const MEASURED_MIN_STATUS_BAR_MS: Readonly<Record<MeasuredPlatform, Reado
  *
  * @param platform - Host platform (default: this process).
  */
-export function measuredMinimums(platform: NodeJS.Platform = process.platform): Readonly<Record<TooltipSection, number>> {
+export function measuredMinimums(platform: NodeJS.Platform = process.platform): Readonly<Record<SectionId, number>> {
   if (platform === 'darwin' || platform === 'linux') {
     return MEASURED_MIN_STATUS_BAR_MS[platform];
   }
-  const highest = {} as Record<TooltipSection, number>;
-  for (const section of TOOLTIP_SECTIONS) {
+  const highest = {} as Record<SectionId, number>;
+  for (const section of SECTIONS) {
     highest[section] = Math.max(...Object.values(MEASURED_MIN_STATUS_BAR_MS).map((m) => m[section]));
   }
   return highest;
 }
 
 /** Default status bar interval per section: how often it reads its source and updates its text. */
-export const DEFAULT_STATUS_BAR_MS: Readonly<Record<TooltipSection, number>> = {
+export const DEFAULT_STATUS_BAR_MS: Readonly<Record<SectionId, number>> = {
   cpu: 2000,
   freq: 2000,
   temp: 10_000,
@@ -124,7 +122,7 @@ export const DEFAULT_STATUS_BAR_MS: Readonly<Record<TooltipSection, number>> = {
 };
 
 /** Default tooltip interval per section (Static mode with auto-refresh). */
-export const DEFAULT_TOOLTIP_MS: Readonly<Record<TooltipSection, number>> = {
+export const DEFAULT_TOOLTIP_MS: Readonly<Record<SectionId, number>> = {
   cpu: 5000,
   freq: 5000,
   temp: 10_000,
@@ -144,7 +142,7 @@ export const MAX_PRIORITY = 10_000;
  * @param allowFast - mirabar.allowFastRefresh: lowers every minimum to MIN_INTERVAL_MS.
  * @param platform - Host platform whose measurements apply (default: this process).
  */
-export function minStatusBarMs(section: TooltipSection, allowFast: boolean, platform: NodeJS.Platform = process.platform): number {
+export function minStatusBarMs(section: SectionId, allowFast: boolean, platform: NodeJS.Platform = process.platform): number {
   return allowFast ? MIN_INTERVAL_MS : Math.max(MIN_INTERVAL_MS, measuredMinimums(platform)[section]);
 }
 
@@ -158,12 +156,12 @@ export function minStatusBarMs(section: TooltipSection, allowFast: boolean, plat
  */
 export function readIntervals(
   raw: unknown,
-  fallback: Readonly<Record<TooltipSection, number>>,
-  min: (section: TooltipSection) => number = () => MIN_INTERVAL_MS
-): Record<TooltipSection, number> {
+  fallback: Readonly<Record<SectionId, number>>,
+  min: (section: SectionId) => number = () => MIN_INTERVAL_MS
+): Record<SectionId, number> {
   const values = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const result = {} as Record<TooltipSection, number>;
-  for (const section of TOOLTIP_SECTIONS) {
+  const result = {} as Record<SectionId, number>;
+  for (const section of SECTIONS) {
     const value = values[section];
     const chosen = typeof value === 'number' && Number.isFinite(value) ? value : fallback[section];
     result[section] = Math.round(Math.min(MAX_INTERVAL_MS, Math.max(min(section), chosen)));
@@ -182,8 +180,8 @@ function userValue(config: vscode.WorkspaceConfiguration, key: string): unknown 
  * the user did not set, before any minimum is applied.
  */
 export function readStoredIntervals(config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration('mirabar')): {
-  statusBarMs: Record<TooltipSection, number>;
-  tooltipMs: Record<TooltipSection, number>;
+  statusBarMs: Record<SectionId, number>;
+  tooltipMs: Record<SectionId, number>;
 } {
   // The user's own object, not get(): a partial object then keeps the defaults of the other sections.
   return {
@@ -211,7 +209,7 @@ export interface MiraBarConfig {
   /** Whether to show the settings (gear) widget in the status bar. */
   showSettings: boolean;
   /** Left-to-right order of the metric widgets in the status bar. */
-  order: TooltipSection[];
+  order: SectionId[];
   /** Format used to render disk space strings. */
   diskFormat: DiskSpaceFormat;
   /** Explicit filesystem mount points to monitor. Empty means active workspace or root. */
@@ -232,12 +230,12 @@ export interface MiraBarConfig {
    * Effective status bar interval per section (ms, minimums applied): how often the section reads its
    * source and updates its text. Live tooltips follow it.
    */
-  statusBarMs: Record<TooltipSection, number>;
+  statusBarMs: Record<SectionId, number>;
   /**
    * Effective Static tooltip interval per section (ms): the stored value, never shorter than the
    * section's status bar interval (a tooltip can only show what was read).
    */
-  tooltipMs: Record<TooltipSection, number>;
+  tooltipMs: Record<SectionId, number>;
   /** Lowers every measured minimum to MIN_INTERVAL_MS (performance impact, see package.json). */
   allowFastRefresh: boolean;
   /** CPU core breakdown layout in tooltip: 'Table' (compact side-by-side grid) or 'List' (vertical clusters). */

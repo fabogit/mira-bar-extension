@@ -90,7 +90,7 @@ The goal of this phase is to align the Linux implementation with the architectur
 * **Current State**: In `renderTemp` ([`src/sections.ts`](../src/sections.ts)), the thermal limit column is hardcoded to `'100 °C'`.
 * **Proposed Design**:
   * In [`CpuTempProvider`](../src/platform/linux/cputemp.ts#L103-L136), check for `temp1_crit` or `temp1_max` adjacent to `temp1_input`.
-  * If found, expose `critCelsius` in `CpuTempInfo` (e.g. 95 °C for AMD Ryzen, 105 °C for Intel Core).
+  * If found, expose `critCelsius` in `TemperatureInfo` (e.g. 95 °C for AMD Ryzen, 105 °C for Intel Core).
   * Pass this dynamic value to the `renderDynamicAsciiTable` Limit column, falling back to 100 °C if no trip point is defined in kernel sysfs.
 * **Done (2026-10-01)**: as above, plus the thermal zone `critical` trip point; component sensors (NVMe, RAM, Wi-Fi, battery) were added at the same time and are read asynchronously because their reads take milliseconds ([ADR-0016](adr/0016-linux-component-temperatures-async.md)).
 

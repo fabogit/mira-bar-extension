@@ -1,4 +1,4 @@
-import type { BatteryInfo, ComponentSensorsMode, CpuTempInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo } from '../../types.js';
+import type { BatteryInfo, ComponentSensorsMode, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo, TemperatureInfo } from '../../types.js';
 import type { TelemetryPlatformProvider } from '../interface.js';
 import { BatteryProvider } from './battery.js';
 import { ComponentTempProvider } from './components.js';
@@ -91,9 +91,9 @@ export class LinuxTelemetryProvider implements TelemetryPlatformProvider {
    * status bar interval, mirabar.statusBarMs.temp), with their age in `ageMs`.
    *
    * @param maxAgeMs - Maximum age of a cached reading (0: always read).
-   * @returns CpuTempInfo reading and driver name, or `null` if no hwmon sensors exist.
+   * @returns The temperature reading and driver name, or `null` if no hwmon sensors exist.
    */
-  public sampleTemp(maxAgeMs: number): CpuTempInfo | null {
+  public sampleTemp(maxAgeMs: number): TemperatureInfo | null {
     const now = this.now();
     const result = this.temp.cached(maxAgeMs, now);
     if (!result) {

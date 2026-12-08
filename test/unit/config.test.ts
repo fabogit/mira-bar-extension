@@ -10,7 +10,6 @@ import * as vscode from 'vscode';
 import {
   DEFAULT_STATUS_BAR_MS,
   DEFAULT_TOOLTIP_MS,
-  DEFAULT_WIDGET_ORDER,
   getConfig,
   MAX_INTERVAL_MS,
   MAX_PRIORITY,
@@ -20,8 +19,9 @@ import {
   readIntervals,
   readStoredIntervals,
   readWidgetOrder,
+  SECTIONS,
   setConfigLog,
-  type TooltipSection,
+  type SectionId,
 } from '../../src/config.js';
 
 /** The settings of one scope, as the mock keeps them: the keys these tests write are named, the others are free. */
@@ -49,12 +49,12 @@ afterEach(() => {
 });
 
 /** The same value for every section. */
-const all = (ms: number): Record<TooltipSection, number> => ({ cpu: ms, freq: ms, temp: ms, mem: ms, battery: ms, disk: ms });
+const all = (ms: number): Record<SectionId, number> => ({ cpu: ms, freq: ms, temp: ms, mem: ms, battery: ms, disk: ms });
 
 describe('readWidgetOrder', () => {
   test('not a list: the default order', () => {
     for (const raw of [undefined, null, 'cpu', 42, { 0: 'cpu' }]) {
-      assert.deepEqual(readWidgetOrder(raw), [...DEFAULT_WIDGET_ORDER], JSON.stringify(raw));
+      assert.deepEqual(readWidgetOrder(raw), [...SECTIONS], JSON.stringify(raw));
     }
   });
 
@@ -62,8 +62,8 @@ describe('readWidgetOrder', () => {
     // A partial or invalid list never hides a widget.
     assert.deepEqual(readWidgetOrder(['disk', 'cpu']), ['disk', 'cpu', 'freq', 'temp', 'mem', 'battery']);
     assert.deepEqual(readWidgetOrder(['mem', 'bogus', 'mem', 7, null, 'CPU', 'temp']), ['mem', 'temp', 'cpu', 'freq', 'battery', 'disk']);
-    assert.deepEqual(readWidgetOrder([]), [...DEFAULT_WIDGET_ORDER]);
-    const reversed = [...DEFAULT_WIDGET_ORDER].reverse();
+    assert.deepEqual(readWidgetOrder([]), [...SECTIONS]);
+    const reversed = [...SECTIONS].reverse();
     assert.deepEqual(readWidgetOrder(reversed), reversed, 'a full permutation kept as is');
   });
 
@@ -101,7 +101,7 @@ describe('readIntervals', () => {
 
   test('minimum per section', () => {
     // getConfig passes the measured minimums (status bar) or the status bar intervals (tooltips).
-    const min = (s: TooltipSection): number => (s === 'temp' ? 8400 : 1000);
+    const min = (s: SectionId): number => (s === 'temp' ? 8400 : 1000);
     assert.deepEqual(readIntervals({ cpu: 500, temp: 2000, mem: 1500 }, DEFAULT_STATUS_BAR_MS, min), {
       ...DEFAULT_STATUS_BAR_MS,
       cpu: 1000,
@@ -144,7 +144,7 @@ describe('getConfig: intervals in effect', () => {
     // The stored value is kept (readStoredIntervals); the effective one is raised, on this host's platform.
     state.cfg.statusBarMs = all(MIN_INTERVAL_MS);
     const raised = getConfig().statusBarMs;
-    for (const section of Object.keys(raised) as TooltipSection[]) {
+    for (const section of Object.keys(raised) as SectionId[]) {
       assert.equal(raised[section], minStatusBarMs(section, false), section);
     }
     assert.deepEqual(readStoredIntervals().statusBarMs, all(MIN_INTERVAL_MS), 'stored value unchanged');

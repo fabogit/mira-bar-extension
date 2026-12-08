@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { getConfig, otherOption, setConfigLog } from './config.js';
-import { ResourceMonitor } from './monitor.js';
+import { StatusBarMonitor } from './monitor.js';
 import { SettingsPanel } from './settings/panel.js';
 import { writeSetting } from './settings/schema.js';
 import { createPlatformProvider } from './platform/factory.js';
@@ -15,7 +15,7 @@ import { CPU_LAYOUTS, DISK_MULTI_DISPLAYS, LOAD_FORMATS, TOOLTIP_MODES } from '.
 /** Configuration changes arrive in bursts (e.g. "Restore defaults" writes ~20 keys): apply them once. */
 const CONFIG_CHANGE_DEBOUNCE_MS = 100;
 
-let monitor: ResourceMonitor | null = null;
+let monitor: StatusBarMonitor | null = null;
 let configChangeTimer: NodeJS.Timeout | null = null;
 
 /**
@@ -29,7 +29,7 @@ export function activate(context: vscode.ExtensionContext): void {
   log.info('Activated');
   setConfigLog(log); // invalid settings are reported once each, then fall back to their default
 
-  const current = new ResourceMonitor(createPlatformProvider(log), new DiskProvider(), log, getConfig());
+  const current = new StatusBarMonitor(createPlatformProvider(log), new DiskProvider(), log, getConfig());
   monitor = current;
   context.subscriptions.push(current, { dispose: () => SettingsPanel.disposeCurrent() });
 

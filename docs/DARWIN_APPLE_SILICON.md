@@ -85,7 +85,7 @@ To maintain the strict **zero-subprocess** guarantee on macOS, all metrics are q
 mira-bar-extension/
 ├── src/
 │   ├── extension.ts               # Activation, commands, settings listener
-│   ├── monitor.ts                 # ResourceMonitor: widgets and per-section scheduler
+│   ├── monitor.ts                 # StatusBarMonitor: widgets and per-section scheduler
 │   ├── sections.ts                # Status bar text and tooltip of each section (pure renderers)
 │   ├── format.ts                  # Formatting helpers (bars, ASCII tables, durations)
 │   ├── config.ts                  # MiraBarConfig, intervals and measured minimums, widget order

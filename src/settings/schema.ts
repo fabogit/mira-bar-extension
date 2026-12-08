@@ -61,7 +61,7 @@ export const EDITABLE_SETTINGS: readonly SettingSpec[] = [
   { key: 'priority', kind: 'number', min: MIN_PRIORITY, max: MAX_PRIORITY },
 ];
 
-export type ValidationResult = { ok: true; value: unknown } | { ok: false; reason: string };
+type ValidationResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
 /**
  * Validates a value sent by the settings panel for `key`, clamping numbers to their bounds.
@@ -154,7 +154,7 @@ const SCOPES = [
   { name: 'user', target: vscode.ConfigurationTarget.Global, value: 'globalValue' },
 ] as const;
 
-export type SettingScope = (typeof SCOPES)[number]['name'];
+type SettingScope = (typeof SCOPES)[number]['name'];
 
 /**
  * Most specific scope that sets `key` (the value VS Code applies), or the user settings when none does:

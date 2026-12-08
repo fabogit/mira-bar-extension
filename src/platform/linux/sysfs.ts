@@ -13,8 +13,8 @@ import * as path from 'node:path';
  */
 
 /** Readings outside this range (°C) are treated as invalid. */
-export const MIN_VALID_CELSIUS = -40;
-export const MAX_VALID_CELSIUS = 150;
+const MIN_VALID_CELSIUS = -40;
+const MAX_VALID_CELSIUS = 150;
 /** Limits (max, crit, trip points) above this (°C) are treated as invalid. */
 const MAX_LIMIT_CELSIUS = MAX_VALID_CELSIUS + 50;
 
