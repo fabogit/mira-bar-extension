@@ -4,32 +4,32 @@
 
 MiraBar is designed as an ultra-lightweight, zero-overhead hardware telemetry monitor for the Visual Studio Code Status Bar.
 
-* **Strict SLA Budget**: Target total CPU overhead must remain strictly below **0.5% of a single core**, with instantaneous sampling latency under **1 ms**.
+* **Strict SLA Budget**: Target total CPU overhead must remain strictly below **0.5% of a single core**, and every read taking at most **250 µs** of extension host thread time at 200 ms polling (the 1 ms of Phase 1.1 was replaced by this figure in Phase 2, #5).
 * **Zero Child Process Spawning**: Invocations of external shell utilities (`top`, `htop`, `df`, `vm_stat`, `wmic`, `powershell`) are strictly prohibited to prevent process creation overhead, IPC lag, and CPU spikes.
 * **In-Process Telemetry**:
   * **POSIX/Darwin**: Direct Mach kernel system calls, `IOKit` framework bindings, and POSIX `statfs`.
-  * **POSIX/Linux**: In-process virtual filesystem parsing (`/proc`, `/sys`) with microsecond-range I/O and zero-allocation string scanning, evaluated empirically against native C++ bindings.
+  * **POSIX/Linux**: In-process virtual filesystem parsing (`/proc`, `/sys`) with microsecond-range reads (measured with `bench:linux`: cost per read, latency at 200 ms, V8 heap and GC).
   * **Win32/Windows**: Direct Win32 API bindings (PDH, `GlobalMemoryStatusEx`, `GetSystemPowerStatus`, `GetDiskFreeSpaceExW`).
-* **Decoupled Platform Architecture**: Telemetry collection is isolated behind the `PlatformProvider` abstraction (`src/types.ts`), allowing the UI status bar items, configuration system, and tooltip rendering to remain platform-agnostic while presenting a modular, platform-tailored view.
+* **Decoupled Platform Architecture**: Telemetry collection is isolated behind the `TelemetryPlatformProvider` interface (`src/platform/interface.ts`), allowing the UI status bar items, configuration system, and tooltip rendering to remain platform-agnostic while presenting a modular, platform-tailored view.
 
 * **Decisions**: the reasons behind the architecture are recorded as ADRs in [`docs/adr/`](adr/README.md).
 
-### Status at a glance (2026-11-11)
+### Status at a glance (2026-12-08)
 
 | Phase | Platform | Status | Next step |
 | :--- | :--- | :--- | :--- |
 | 0 – Foundation & Linux genesis (v1.0.x) | Linux | Done, beta on GitHub Releases | — |
 | 1 – Apple Silicon native overhaul (v1.1.0) | macOS | Done, shipped in 1.2.0 | — |
 | 1.1 – Darwin memory safety & native refactor (v1.2.0) | macOS (shared code) | Done, released in 1.2.0; verified on an M4 and on a Linux laptop | — |
-| 1.2 – Per-section refresh & measured minimums (v1.2.0) | All platforms (measured on macOS) | Done, released in 1.2.0; verified on an M4 and on a Linux laptop | Per-platform minimums |
-| 1.3 – Name and namespace: MiraBar (v1.2.0) | All | Done, released in 1.2.0 | Marketplace publishing |
-| 2 – Linux modernization & parity (v1.3.0) | Linux | Done, released in 1.3.0; verified on a Linux laptop | Checks on battery (real discharge, battery `temp` file); VSIX on the desktop |
-| 2.1 – Codebase polish & Linux read latency (v1.3.1) | All (Linux for #40) | In progress on `develop` (not released): #40, #42–#48 and #50–#53 done; milestone [v1.3.1](https://github.com/fabogit/mira-bar-extension/milestone/7) | Audit fixes of 2026-11-11 (section 5 below), #60, then #54, #55, #49 and the documentation |
+| 1.2 – Per-section refresh & measured minimums (v1.2.0) | All platforms (measured on macOS) | Done, released in 1.2.0; verified on an M4 and on a Linux laptop | — (per-platform minimums done in 1.3.0) |
+| 1.3 – Name and namespace: MiraBar (v1.2.0) | All | Done, released in 1.2.0 | Marketplace and Open VSX ([#67](https://github.com/fabogit/mira-bar-extension/issues/67)) |
+| 2 – Linux modernization & parity (v1.3.0) | Linux | Done, released in 1.3.0; verified on a Linux laptop | Checks on battery (real discharge, battery `temp` file) and the VSIX installed on the Linux desktop (section 5, open items) |
+| 2.1 – Codebase polish & Linux read latency (v1.3.1) | All (Linux for #40) | In progress on `develop` (not released): #40, #42–#49, #50–#55 and #61–#64 done, the documentation (#56–#59) in review; milestone [v1.3.1](https://github.com/fabogit/mira-bar-extension/milestone/7) | The macOS checks (#60, #65, #66), then the release |
 | 3 – Windows (v1.4.0) | Windows | Not started | Blueprint (#7) |
 | 4 – Localization (v1.5.0) | All | Backlog | — |
 | Cross-platform backlog | All | Planned, unscheduled | Inactive window first (smallest change, also the base for sharing across windows) |
 
-Phase 2 shipped on 2026-10-03 as **1.3.0** ([v1.3.0](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.3.0)). Phases 1.1 to 1.3 shipped on 2026-10-01 as **1.2.0**, the first MiraBar release ([v1.2.0](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0), VSIX for `darwin-arm64` and `linux-x64` on GitHub Releases; release notes in [CHANGELOG.md](../CHANGELOG.md)). The shared code was checked on macOS (Apple M4) and on a Linux laptop with real sensors, cpufreq and battery before the tag. The Marketplace is not published yet: publisher `fabogit`, a token, then `vsce publish --packagePath <vsix>` for each platform.
+Phase 2 shipped on 2026-10-03 as **1.3.0** ([v1.3.0](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.3.0)). Phases 1.1 to 1.3 shipped on 2026-10-01 as **1.2.0**, the first MiraBar release ([v1.2.0](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0), VSIX for `darwin-arm64` and `linux-x64` on GitHub Releases; release notes in [CHANGELOG.md](../CHANGELOG.md)). The shared code was checked on macOS (Apple M4) and on a Linux laptop with real sensors, cpufreq and battery before the tag. The Marketplace is not published yet ([#67](https://github.com/fabogit/mira-bar-extension/issues/67)): publisher `fabogit`, a token, then `vsce publish --packagePath <vsix>` for each platform.
 
 The name and the `mirabar.*` namespace are set in [ADR-0015](adr/0015-name-and-settings-namespace.md). The first MiraBar release takes 1.2.0, so the later milestones move one minor up: Linux 1.3.0, Windows 1.4.0, localization 1.5.0 (the GitHub milestones were renamed accordingly). Phases 1.1–1.3 are tracked after the fact in the closed milestone [v1.2.0](https://github.com/fabogit/mira-bar-extension/milestone/6) (#37, #38, #39). Beta interval settings removed in 1.2.0 are named without prefix.
 
@@ -97,8 +97,8 @@ Phase 1 restructured the codebase into a strict modular architecture, eliminated
 - [x] [#31](https://github.com/fabogit/mira-bar-extension/issues/31) **Toolchain & Automated Test Suite**:
   - Zero-dependency Clang compilation script (`native/darwin/compile.sh`).
   - Native Apple Silicon smoke test (`test/smoke-darwin.mjs`).
-  - Cross-platform end-to-end integration test (`test/integration.ts`).
-  - Linux baseline smoke test (`test/smoke-linux.ts`).
+  - Cross-platform end-to-end integration test (`test/integration.ts`, now `test/host/integration.test.ts`).
+  - Linux baseline smoke test (`test/smoke-linux.ts`, now `test/host/smoke-linux.test.ts`).
 - [x] [#32](https://github.com/fabogit/mira-bar-extension/issues/32) **Ecosystem & Build Modernization**:
   - Modernized engine requirements: `engines.vscode: ^1.105.0`, `engines.node: >=20.0.0`.
   - Aligned development dependencies: `@types/node: ^22.0.0`, `@types/vscode: ~1.105.0`, `@vscode/vsce: ^3.9.0`.
@@ -136,7 +136,7 @@ Phase 1.1 fixes the resource leaks and per-tick overhead found in the Darwin nat
   - macOS 11 compatibility (`MACH_PORT_NULL` instead of `kIOMainPortDefault`).
   - Native loader no longer resolves `.node` files from `process.cwd()`.
 - [x] **Thermal Sampling Off the Extension Host Thread**:
-  - Measured on Apple M4: `getDieTemperature()` cost ~18 ms per call (24 tdie + NAND + battery sensors), above the 1 ms SLA.
+  - Measured on Apple M4: `getDieTemperature()` cost ~18 ms per call (24 tdie + NAND + battery sensors), above the 1 ms target of that phase (the budget is now 250 µs, see section 1).
   - Profiled with `native/darwin/tools/hid_bench.cc`: cost evenly spread (~0.6 ms per sensor IPC), no single slow sensor.
   - Native background sampler (`ThermalSampler`): `getDieTemperature(maxAgeMs)` returns the latest reading in ~2 µs and asks the worker for a new pass when it is older than requested.
 - [x] **Refresh Model** (superseded by the per-section model of Phase 1.2):
@@ -162,7 +162,7 @@ Decisions: ADR-0002 (RAII, addon state), ADR-0003 (thermal background thread), A
 
 ---
 
-## 4b. Phase 1.2: Per-Section Refresh & Measured Minimums (v1.2.0) [COMPLETED]
+## Phase 1.2: Per-Section Refresh & Measured Minimums (v1.2.0) [COMPLETED]
 
 > Milestone: [**`v1.2.0 - MiraBar: Architecture & Namespace Modernization`**](https://github.com/fabogit/mira-bar-extension/milestone/6) • **Status: Closed** (Tag: [`v1.2.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0)) • Issue: [#38](https://github.com/fabogit/mira-bar-extension/issues/38)
 >
@@ -183,7 +183,38 @@ Each section gets its own status bar and tooltip intervals, and the minimums are
   - Temperature pass requested 100 ms before its read on macOS, so the value shown is fresh without waiting.
   - Disk requests capped at two in flight (a hung `statfs` holds a libuv pool thread); panel messages handled one at a time.
 - [x] **Settings Panel**: two intervals per section with notes on what applies, measured minimums and the budget rule explained in place.
-- [x] **Tests**: `test/extension.test.mjs` (schedule, tooltips, minimums, settings namespace, panel, disk isolation, lifecycle, heap) runnable with `pnpm run test:extension`.
+- [x] **Tests**: `test/extension.test.mjs` (schedule, tooltips, minimums, settings namespace, panel, disk isolation, lifecycle, heap) runnable with `pnpm run test:extension` (since 1.3.1 `test/host/extension.test.mjs`, `pnpm run test:host`).
+- [x] **Measured Minimums** (Apple M4, 2026-09-30): rule and figures in docs/ARCHITECTURE.md, "Refresh Floors"; decision in [ADR-0010](adr/0010-refresh-minimums-from-measurements.md).
+  - Temperature minimum 8400 ms (default 10 s, was 5 s); every other section 200 ms. The 2000 ms battery/disk lock of Phase 1.1 is removed; `mirabar.allowFastRefresh` now only unlocks temperature.
+- [x] **Verification in VS Code on Apple Silicon** (2026-10-01): VSIX installed on an M4; settings panel and Static/Live tooltips checked (the battery/disk lock it also covered was later removed by Phase 1.2).
+- [x] **Extension Lifecycle Refactor**: done in Phase 1.2 below.
+
+Decisions: ADR-0002 (RAII, addon state), ADR-0003 (thermal background thread), ADR-0004 (battery sources), ADR-0005 (memory pressure), ADR-0006 (build, macOS 11), ADR-0007 (settings panel), ADR-0008 (widget order), ADR-0011 (disk off the event loop), ADR-0013 (packaging, workflow), ADR-0014 (verification).
+
+---
+
+## Phase 1.2: Per-Section Refresh & Measured Minimums (v1.2.0) [COMPLETED]
+
+> Milestone: [**`v1.2.0 - MiraBar: Architecture & Namespace Modernization`**](https://github.com/fabogit/mira-bar-extension/milestone/6) • **Status: Closed** (Tag: [`v1.2.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0)) • Issue: [#38](https://github.com/fabogit/mira-bar-extension/issues/38)
+>
+> Branch: `feat/per-section-refresh` (from `fix/darwin-memory`, local commits) • **Status: Done, measured and verified in VS Code on Apple Silicon (2026-10-01)**
+
+Each section gets its own status bar and tooltip intervals, and the minimums are derived from measured costs instead of fixed values.
+
+- [x] **Measurement Tools**:
+  - `test/bench-darwin.mjs`: cost per read of every source on the calling thread and system-wide (host CPU ticks, macOS services included), temperature pass cost and sensor refresh period, battery driver refresh period (`UpdateTime`).
+  - `test/bench-extension.mjs`: extension-host CPU per configuration and per section (one section alone, Live).
+  - Native temperature readings carry `sampleSeq`, `ageMs`, `passWallMs`, `passCpuMs`.
+- [x] **Per-Section Intervals**:
+  - `mirabar.statusBarMs` (reads and status bar text) and `mirabar.tooltipMs` (Static tooltips, never faster than the status bar); `mirabar.allowFastRefresh` lowers the minimums to 200 ms.
+  - The development keys were read as fallbacks and migrated by the panel, and the beta `updatefrequencyms` kept working (ADR-0012); ADR-0015 removed all of them before the first MiraBar release.
+- [x] **Deadline Scheduler & Lifecycle Refactor**:
+  - `StatusBarMonitor` (`src/monitor.ts`, `vscode.Disposable`): one timer at the earliest section deadline, no global tick, no timer when every section is hidden.
+  - Renderers per section (`src/sections.ts`, pure functions) and formatting helpers (`src/format.ts`); `src/extension.ts` only wires commands and settings.
+  - Temperature pass requested 100 ms before its read on macOS, so the value shown is fresh without waiting.
+  - Disk requests capped at two in flight (a hung `statfs` holds a libuv pool thread); panel messages handled one at a time.
+- [x] **Settings Panel**: two intervals per section with notes on what applies, measured minimums and the budget rule explained in place.
+- [x] **Tests**: `test/extension.test.mjs` (schedule, tooltips, minimums, settings namespace, panel, disk isolation, lifecycle, heap) runnable with `pnpm run test:extension` (since 1.3.1 `test/host/extension.test.mjs`, `pnpm run test:host`).
 - [x] **Measured Minimums** (Apple M4, 2026-09-30; rule and table in docs/ARCHITECTURE.md, "Refresh Floors"):
   - Rule: a section's reads alone may use at most the whole budget (0.5% of one core); the defaults keep the extension within it (~0.49% with all six sections shown).
   - Temperature: 40.4 ms of system CPU per pass (HID server) + 1.1 ms in the extension host: minimum 8400 ms, default 10 s (was 5 s, ~0.8% of one core).
@@ -202,7 +233,7 @@ Decisions: ADR-0009 (per-section intervals, scheduler), ADR-0010 (minimums from 
 
 ---
 
-## 4c. Phase 1.3: Name and Namespace: MiraBar (v1.2.0) [COMPLETED]
+## Phase 1.3: Name and Namespace: MiraBar (v1.2.0) [COMPLETED]
 
 > Milestone: [**`v1.2.0 - MiraBar: Architecture & Namespace Modernization`**](https://github.com/fabogit/mira-bar-extension/milestone/6) • **Status: Closed** (Tag: [`v1.2.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0)) • Issue: [#39](https://github.com/fabogit/mira-bar-extension/issues/39)
 >
@@ -221,14 +252,14 @@ Decisions: ADR-0009 (per-section intervals, scheduler), ADR-0010 (minimums from 
 
 > Milestone: [**`v1.3.0 - Linux Telemetry Modernization & Parity`**](https://github.com/fabogit/mira-bar-extension/milestone/3) • **Status: Closed** (Tag: [`v1.3.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.3.0))
 
-Phase 2 focuses on bringing the Linux implementation up to the v1.1.0 architectural standard, establishing empirical performance baselines, and verifying telemetry directly on a native Linux workstation. Details and checklist: [`docs/archive/LINUX_IMPLEMENTATION_PLAN.md`](archive/LINUX_IMPLEMENTATION_PLAN.md).
+Phase 2 brought the Linux implementation to the architecture of Phase 1 (renderers, per-section refresh, measured minimums), established empirical performance baselines and verified the telemetry on native Linux machines. Details and checklist: [`docs/archive/LINUX_IMPLEMENTATION_PLAN.md`](archive/LINUX_IMPLEMENTATION_PLAN.md) (historical). The script names in this phase are those of 1.3.0; since 1.3.1 the tests run with `pnpm test`, `pnpm run test:host` and `pnpm run test:soak`.
 
 **Linux check of Phases 1.1 and 1.2 (done before the 1.2.0 release, except the minimums):**
 
-- [x] On a Linux machine with real sensors (AMD laptop: `k10temp`, `nvme`, cpufreq on 16 threads, battery): `pnpm run typecheck`, `test:linux`, `test:integration`, `test:extension`, `package:linux-x64`; install the VSIX and check the status bar, the settings panel, the gear tooltip, Static/Live tooltips.
+- [x] On a Linux machine with real sensors (Framework 13 laptop, Ryzen 7 7840U: `k10temp`, `nvme`, cpufreq on 16 threads, battery): `pnpm run typecheck`, `test:linux`, `test:integration`, `test:extension`, `package:linux-x64`; install the VSIX and check the status bar, the settings panel, the gear tooltip, Static/Live tooltips.
 - [x] Linux-specific code changed in Phase 1.1/1.2: `cpufreq` skips cores without `scaling_cur_freq` and rescans every 60 s; temperature is cached per interval and reports `sampleSeq` / `ageMs`. Check on hardware with cpufreq and hwmon, and on a laptop (battery).
 - [x] **Per-platform refresh minimums** (ADR-0010): `MEASURED_MIN_STATUS_BAR_MS` keyed by platform. Linux measured with `bench:linux` and `bench:extension` on a Ryzen 7 7840U (2026-10-03): temperature 600 ms (component pass counted in full), the rest 200 ms; 0.05-0.11% of one core at the defaults (macOS 0.49%). macOS unchanged; unmeasured platforms take the highest value per section. Measured at the usual load (load average 1.1-2.0); a first series on a busy machine gave costs two to three times higher (recorded in ARCHITECTURE as upper bound).
-- [x] **CI**: `test:extension` runs in both release jobs; the release notes come from the CHANGELOG section of the tag; a `prerelease` input (or a tag suffix such as `-rc.1`) publishes a pre-release.
+- [x] **CI**: the release notes come from the CHANGELOG section of the tag. In 1.3.0 `test:extension` ran in both release jobs and a `prerelease` input (or a tag suffix such as `-rc.1`) published a pre-release; both were replaced in 1.3.1 (#54, section 5b): CI on every push and pull request, one reusable build for CI and release, no pre-releases.
 
 **Linux parity items:**
 
@@ -238,35 +269,34 @@ Phase 2 focuses on bringing the Linux implementation up to the v1.1.0 architectu
   - Done in 1.2.0: Average/Peak table and a two-column-pair per-core table in the frequency tooltip (`src/sections.ts`).
 - [x] [#3](https://github.com/fabogit/mira-bar-extension/issues/3) **Battery Autonomy & Time Remaining**:
   - `timeRemainingMinutes` from `time_to_empty_now` / `time_to_full_now` (single battery), else energy over `power_now` or charge over `current_now` (absolute value), capped at 48 h; none when Full / Not charging / Unknown. The battery state is now the kernel's (was *Discharging* by default).
-  - Verified with mocked sysfs trees (`test:linux-battery`); on the test laptop only the *Not charging* state (held at its charge limit on AC): check a real discharge on battery.
+  - Verified with mocked sysfs trees (`test/unit/linux-battery.test.ts`); on the test laptop only the *Not charging* state (held at its charge limit on AC): check a real discharge on battery.
 - [x] [#4](https://github.com/fabogit/mira-bar-extension/issues/4) **Dynamic Hardware Thermal Trip Points**:
   - CPU limit from `temp*_crit`, else `temp*_max`, or the thermal zone `critical` trip point (`critCelsius`); 100 °C when the kernel exposes none (`k10temp` on the test laptop).
 - [x] [#5](https://github.com/fabogit/mira-bar-extension/issues/5) **Empirical Benchmarking & Scientific Evaluation**:
   - Measure execution latency of TypeScript VFS reader at 200 ms polling intervals (`performance.now()`) against the < 250 µs SLA budget.
   - Profile V8 garbage collection overhead and heap allocation stability.
-  - Done with `pnpm run bench:linux` (new) and `bench:extension`; results in ADR-0010 and docs/ARCHITECTURE.md "Refresh Floors".
-  - Within 250 µs at 200 ms polling: memory, CPU temperature, load average. At the usual load `/proc/stat` is within it (p95 149–153 µs), cpufreq at the limit (238–256 µs, 401–421 µs with cold caches every 2 s), the battery over it once the ACPI cache expires (304–311 µs): follow-up #40 (ADR-0017). Disk and component sensors never block the thread.
-  - GC: ~33 KB allocated per tick with every source at 200 ms, 1.1–1.3 ms of pause per minute; heap stable after a full GC (no leak).
+  - Done with `pnpm run bench:linux` (new) and `bench:extension`. Results: docs/ARCHITECTURE.md, "Linux" (cost per read, thread latency against the 250 µs target, V8 heap and GC); decision: ADR-0010. The thread-latency follow-up, #40, is in ADR-0017.
 - [x] **More temperature sensors**: NVMe [#33](https://github.com/fabogit/mira-bar-extension/issues/33), RAM [#34](https://github.com/fabogit/mira-bar-extension/issues/34), Wi-Fi [#35](https://github.com/fabogit/mira-bar-extension/issues/35), battery [#36](https://github.com/fabogit/mira-bar-extension/issues/36), with limits from hwmon `temp1_max` / `temp1_crit` and a note above the operating maximum (ADR-0016).
-  - Measured on the test laptop: these reads take 0.7-41 ms (NVMe SMART command, I2C, Wi-Fi firmware), so they run asynchronously, one at a time, started 100 ms before the read by `requestTempRefresh`; the extension host thread spends ~45 µs per temperature read.
-  - Verified on the test laptop (NVMe, two `spd5118` modules, `mt7921`) and with a mocked sysfs tree (`pnpm run test:linux-temp`); the battery `temp` file only with the mock (BAT1 does not expose it).
+  - The reads take milliseconds (NVMe SMART command, I2C, Wi-Fi firmware), so they run asynchronously, one at a time, started 100 ms before the read by `requestTempRefresh`; measurements in ADR-0016.
+  - Verified on the test laptop (NVMe, two `spd5118` modules, `mt7921`) and with a mocked sysfs tree (`test/unit/linux-temp.test.ts`); the battery `temp` file only with the mock (BAT1 does not expose it).
   - [x] `mirabar.temperature.componentSensors`: `awake` (default, runtime-suspended devices are not read and shown as *asleep*), `always`, `off` (ADR-0016). On the test laptop no device is ever runtime-suspended (`control` = `on`), so `awake` reads like `always`; an awake NVMe still leaves its deepest APST state briefly on each read.
 - [x] [#6](https://github.com/fabogit/mira-bar-extension/issues/6) **Cross-Platform Dual-Runner CI/CD**:
-  - Configured `.github/workflows/release.yml` with decoupled dual-runner matrix (`macos-14` + `ubuntu-latest`), hardened least-privilege permissions, concurrency controls, and `workflow_dispatch` manual build testing.
+  - Configured `.github/workflows/release.yml` with decoupled dual-runner matrix (`macos-14` + `ubuntu-latest` in 1.3.0; `macos-26` + `ubuntu-26.04` through `build.yml` since 1.3.1, #54), hardened least-privilege permissions, concurrency controls, and `workflow_dispatch` manual build testing.
 
 **Follow-ups (Linux):**
 
 - [x] [#40](https://github.com/fabogit/mira-bar-extension/issues/40) **Thread latency of cpufreq and battery** (v1.3.1, ADR-0017): p95 238–256 µs and 304–311 µs at 200 ms in v1.3.0, above the 250 µs target of #5. Files kept open and read with `pread` at offset 0, cpufreq per policy: CPU frequency p95 160 µs at 200 ms. The battery's remaining cost is the ACPI embedded controller query (~250 µs once the driver's 1 s cache expires): from a 1 s interval it is paid on the libuv pool 100 ms before the read (p95 ~225-240 µs at the 10 s default); below 1 s it stays on the thread once per second.
-- [x] **Desktop without battery** (2026-10-03, v1.3.0): the whole suite (`typecheck`, `build`, `test:linux`, `test:linux-temp`, `test:linux-battery`, `test:integration`, `test:extension`) passes on a Ryzen 7 3700X desktop (Garuda Linux, kernel 7.2 zen, Node 24 and 26): no battery (widget hidden), `k10temp` Tctl without a critical limit (100 °C shown), one NVMe component sensor. Multiple disks (`mirabar.disk.drives` with the NVMe btrfs root, two SATA SSDs on ntfs3, an 8 TB SATA HDD on exfat, plus a missing path): every mount read, values as `df`, the missing path skipped, *All* and *MostFull* rendered; `statfs` ~12 µs per mount, no device access. Still open: the VSIX in VS Code on that desktop.
+- [x] **Desktop without battery** (2026-10-03, v1.3.0): the whole suite (`typecheck`, `build`, `test:linux`, `test:linux-temp`, `test:linux-battery`, `test:integration`, `test:extension`) passes on a Ryzen 7 3700X desktop (Garuda Linux, kernel 7.2 zen, Node 24 and 26): no battery (widget hidden), `k10temp` Tctl without a critical limit (100 °C shown), one NVMe component sensor. Multiple disks (`mirabar.disk.drives` with the NVMe btrfs root, two SATA SSDs on ntfs3, an 8 TB SATA HDD on exfat, plus a missing path): every mount read, values as `df`, the missing path skipped, *All* and *MostFull* rendered; `statfs` ~12 µs per mount, no device access.
+- [ ] **VSIX on the desktop**: install the `linux-x64` package in VS Code on the Ryzen 7 3700X desktop (no battery) and check the widgets, the tooltips and the settings panel there.
 - [x] **SATA drives in standby** (2026-10-03, Garuda): `statfs` and `drivetemp` (SCT Status) leave SSDs and the hard disk in standby; the SMART attributes, `drivetemp`'s fallback without SCT, wake them (hard disk spin-up 9.5 s). SATA temperatures are therefore not read (ADR-0016).
 - [ ] **Battery time on a real discharge**: compare with `upower -i` on battery (the test laptop was held at its charge limit, *Not charging*).
 - [ ] **Battery `temp` file** (#36) on a laptop that exposes it (verified with the mock only).
 
 ---
 
-## 5b. Phase 2.1: Codebase Polish & Linux Read Latency (v1.3.1) [PLANNED]
+## 5b. Phase 2.1: Codebase Polish & Linux Read Latency (v1.3.1) [IN PROGRESS]
 
-> Milestone: [**`v1.3.1 - Codebase Polish & Linux Read Latency`**](https://github.com/fabogit/mira-bar-extension/milestone/7) • **Status: Open** (Active Target; 12 issues closed, 8 open on 2026-11-11)
+> Milestone: [**`v1.3.1 - Codebase Polish & Linux Read Latency`**](https://github.com/fabogit/mira-bar-extension/milestone/7) • **Status: Open** (Active Target; the work in `develop` is not released yet)
 
 The final polish of the 1.x codebase, built from three read-only audits of `develop` @ 87bc81f (source, tests and tooling, documentation; 2026-10-03). Issues carry file:line references to that commit. Work order: fixes and refactors, then #40 on top of the Linux refactor, then tests, CI and build, then the rename, documentation last.
 
@@ -291,9 +321,9 @@ The final polish of the 1.x codebase, built from three read-only audits of `deve
 - [x] [#51](https://github.com/fabogit/mira-bar-extension/issues/51) Unit tests for `format`, `sections`, `config`, settings schema and panel.
 - [x] [#52](https://github.com/fabogit/mira-bar-extension/issues/52) Linux providers against mocked sysfs (k10temp, cpufreq, memory, disk) and the darwin provider with a fake addon.
 - [x] [#53](https://github.com/fabogit/mira-bar-extension/issues/53) Monitor tests with a fake clock instead of wall-clock sleeps.
-- [ ] [#54](https://github.com/fabogit/mira-bar-extension/issues/54) CI on push and pull requests; release workflow without duplication; tag/version guard.
-- [ ] [#55](https://github.com/fabogit/mira-bar-extension/issues/55) Node >= 22, pinned pnpm, VSIX file allowlist, stricter tsconfig, Biome, F5 watch task.
-- [ ] [#49](https://github.com/fabogit/mira-bar-extension/issues/49) Rename leftovers (`ResourceMonitor`, `TooltipSection`, `CpuTempInfo`), after the other refactors.
+- [x] [#54](https://github.com/fabogit/mira-bar-extension/issues/54) CI on push and pull requests and on `develop`; one reusable build (`build.yml`) for CI and release on `ubuntu-26.04` and `macos-26`; tag/version guard (`release-guard.sh`): only a `vX.Y.Z` tag on `main`, no pre-releases, no release replaced; VSIX contents check (`check-vsix.sh`); Dependabot; actions pinned by SHA.
+- [x] [#55](https://github.com/fabogit/mira-bar-extension/issues/55) Node 24 (`.node-version`) and VS Code 1.123+ (`engines.vscode ^1.123.0`; first planned as Node >= 22), pnpm pinned by `packageManager`, VSIX file allowlist, stricter tsconfig, Biome (lint and format), F5 watch task.
+- [x] [#49](https://github.com/fabogit/mira-bar-extension/issues/49) Rename leftovers: `ResourceMonitor` → `StatusBarMonitor`, `TooltipSection` → `SectionId`, `CpuTempInfo` → `TemperatureInfo`, neutral names for the Linux battery files; exports nothing outside its file used are gone.
 
 **4. Documentation**
 
@@ -306,10 +336,10 @@ The final polish of the 1.x codebase, built from three read-only audits of `deve
 
 Reproduced with a test:
 
-- [ ] [#61](https://github.com/fabogit/mira-bar-extension/issues/61) **Tooltip command links** (security): tooltips are trusted Markdown and a disk path is written into them as is; a path with a line break and a code fence adds its own `command:` link. Trust only the MiraBar commands and neutralise control characters and backticks.
-- [ ] [#62](https://github.com/fabogit/mira-bar-extension/issues/62) **Schedule on a monotonic clock**: deadlines use `Date.now()`; a wall clock set back one hour stops every section for one hour.
-- [ ] [#63](https://github.com/fabogit/mira-bar-extension/issues/63) **`SysfsAttribute` descriptor leak**: close, reopen and close while a refresh is in flight leaks one descriptor.
-- [ ] [#64](https://github.com/fabogit/mira-bar-extension/issues/64) **Linux rediscovery**: a CPU sensor whose reads start failing is never looked up again (and a reused hwmon number shows another device as the CPU); a battery added later is never counted.
+- [x] [#61](https://github.com/fabogit/mira-bar-extension/issues/61) **Tooltip command links** (security): tooltips trust only the MiraBar commands, and external text (a disk path with a line break and a code fence could add its own `command:` link) is sanitised.
+- [x] [#62](https://github.com/fabogit/mira-bar-extension/issues/62) **Schedule on a monotonic clock** (`src/clock.ts`): deadlines used `Date.now()`, so a wall clock set back one hour stopped every section for one hour.
+- [x] [#63](https://github.com/fabogit/mira-bar-extension/issues/63) **`SysfsAttribute` descriptor**: a refresh closes exactly the descriptor it reads; close, reopen and close while a refresh was in flight leaked one.
+- [x] [#64](https://github.com/fabogit/mira-bar-extension/issues/64) **Linux rediscovery**: a CPU sensor whose reads fail is searched again (opened by canonical path with an identity check, new scan after 3 failed reads), and batteries are scanned again every minute, in full only when the links of `power_supply` change (ADR-0017).
 
 Found by reading the code, to confirm on the Mac:
 
@@ -318,7 +348,7 @@ Found by reading the code, to confirm on the Mac:
 
 Added to [#54](https://github.com/fabogit/mira-bar-extension/issues/54): actions pinned by commit SHA, Dependabot, and no published tag moved again (v1.2.0 and v1.3.0 were each built twice).
 
-Decisions (2026-10-03): Biome as linter and formatter; Node >= 22; rename in 1.3.1; the Linux plan and the darwin audit archived; automatic disk discovery dropped in favour of the disk picker [#41](https://github.com/fabogit/mira-bar-extension/issues/41) (v1.4.0).
+Decisions (2026-10-03): Biome as linter and formatter; Node >= 22 (raised to Node 24 and VS Code 1.123+ before the release); rename in 1.3.1; the Linux plan and the darwin audit archived; automatic disk discovery dropped in favour of the disk picker [#41](https://github.com/fabogit/mira-bar-extension/issues/41) (v1.4.0).
 
 ---
 
@@ -384,7 +414,7 @@ Improvements independent of the platform phases; each one gets a milestone when 
 - [ ] **GPU utilisation** (from the comparison with sysmon-statusbar, 2026-09-30): Apple Silicon `AGXAccelerator` `PerformanceStatistics` read natively; Linux sysfs (`gpu_busy_percent`). To evaluate against the budget.
 - [ ] **Lower `engines.vscode`** if the APIs in use allow it, for forks that trail VS Code.
 - [ ] **P/E core mapping from the device tree** (`IODeviceTree:/cpus`, `cluster-type`) instead of assuming E-cores come first (audit 2026-09, §3).
-- [ ] **Open follow-ups without an issue**: macOS 11 deployment target, `bench:darwin` on an idle Mac, battery time on a real discharge and the battery `temp` file on Linux, the VSIX on the desktop.
+- [ ] **Open follow-ups without an issue**: macOS 11 deployment target, `bench:darwin` on an idle Mac.
 
 - [ ] **Accessibility**:
   - Every status bar item already has a `name` (*MiraBar: CPU usage*, *MiraBar Settings*: the label of the status bar context menu).
