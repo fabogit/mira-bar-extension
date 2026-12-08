@@ -1,4 +1,4 @@
-// ResourceMonitor schedule against a fake provider and mocked timers (setTimeout and Date): per-section
+// StatusBarMonitor schedule against a fake provider and mocked timers (setTimeout and Date): per-section
 // intervals, the second CPU read, Static and Live tooltips, hidden sections, error isolation, battery
 // availability, temperature and battery refreshed ahead, the age of a temperature reading, hung disk
 // samples and dispose; the wall clock set back or forward (#62); tooltip links limited to the extension's
@@ -13,7 +13,7 @@ import * as vscode from 'vscode';
 import type { Clock } from '../../src/clock.js';
 import { COMMAND_IDS, TOOLTIP_COMMANDS } from '../../src/commands.js';
 import { getConfig, type MiraBarConfig, type TooltipSection } from '../../src/config.js';
-import { ResourceMonitor } from '../../src/monitor.js';
+import { StatusBarMonitor } from '../../src/monitor.js';
 import type { DiskProvider } from '../../src/disk/disk_provider.js';
 import type { TelemetryPlatformProvider } from '../../src/platform/interface.js';
 import type { CpuTempInfo, DiskDriveInfo, MemoryInfo } from '../../src/types.js';
@@ -34,7 +34,7 @@ const T0 = new Date(2026, 9, 4, 12, 0, 0).getTime();
 
 const errors: string[] = [];
 const log = { error: (m: string) => errors.push(m) } as unknown as vscode.LogOutputChannel;
-const monitors: ResourceMonitor[] = [];
+const monitors: StatusBarMonitor[] = [];
 
 /**
  * The clocks (#62). mock.timers fakes Date and setTimeout on one timeline, which tick() advances, and
@@ -175,8 +175,8 @@ function cfg(
   };
 }
 
-function start(provider: TelemetryPlatformProvider, config: MiraBarConfig, disk = fakeDisk().disk): ResourceMonitor {
-  const monitor = new ResourceMonitor(provider, disk, log, config, clock);
+function start(provider: TelemetryPlatformProvider, config: MiraBarConfig, disk = fakeDisk().disk): StatusBarMonitor {
+  const monitor = new StatusBarMonitor(provider, disk, log, config, clock);
   monitors.push(monitor);
   return monitor;
 }
@@ -323,7 +323,7 @@ test('battery refreshed ahead of each read from 1 s, not below; dispose reaches 
 });
 
 test('temperature refreshed ahead of each read, not after a forced read nor below 400 ms', () => {
-  const run = (config: MiraBarConfig, steps: (monitor: ResourceMonitor) => void) => {
+  const run = (config: MiraBarConfig, steps: (monitor: StatusBarMonitor) => void) => {
     const refreshes: number[] = [];
     const maxAges: number[] = [];
     const { provider, reads, elapsed } = fakeProvider();

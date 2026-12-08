@@ -66,7 +66,7 @@ const never = (): Record<TooltipSection, number> => ({ cpu: NEVER, freq: NEVER, 
  * set back or forward neither stops the reads nor makes them burst; the wall clock gives only the update
  * time shown in the tooltips.
  */
-export class ResourceMonitor implements vscode.Disposable {
+export class StatusBarMonitor implements vscode.Disposable {
   private items: Record<TooltipSection, vscode.StatusBarItem>;
   private settingsItem: vscode.StatusBarItem | null = null;
   private readonly shown = new Set<vscode.StatusBarItem>();
