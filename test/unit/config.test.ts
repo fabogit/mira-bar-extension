@@ -10,7 +10,6 @@ import * as vscode from 'vscode';
 import {
   DEFAULT_STATUS_BAR_MS,
   DEFAULT_TOOLTIP_MS,
-  DEFAULT_WIDGET_ORDER,
   getConfig,
   MAX_INTERVAL_MS,
   MAX_PRIORITY,
@@ -20,6 +19,7 @@ import {
   readIntervals,
   readStoredIntervals,
   readWidgetOrder,
+  SECTIONS,
   setConfigLog,
   type SectionId,
 } from '../../src/config.js';
@@ -54,7 +54,7 @@ const all = (ms: number): Record<SectionId, number> => ({ cpu: ms, freq: ms, tem
 describe('readWidgetOrder', () => {
   test('not a list: the default order', () => {
     for (const raw of [undefined, null, 'cpu', 42, { 0: 'cpu' }]) {
-      assert.deepEqual(readWidgetOrder(raw), [...DEFAULT_WIDGET_ORDER], JSON.stringify(raw));
+      assert.deepEqual(readWidgetOrder(raw), [...SECTIONS], JSON.stringify(raw));
     }
   });
 
@@ -62,8 +62,8 @@ describe('readWidgetOrder', () => {
     // A partial or invalid list never hides a widget.
     assert.deepEqual(readWidgetOrder(['disk', 'cpu']), ['disk', 'cpu', 'freq', 'temp', 'mem', 'battery']);
     assert.deepEqual(readWidgetOrder(['mem', 'bogus', 'mem', 7, null, 'CPU', 'temp']), ['mem', 'temp', 'cpu', 'freq', 'battery', 'disk']);
-    assert.deepEqual(readWidgetOrder([]), [...DEFAULT_WIDGET_ORDER]);
-    const reversed = [...DEFAULT_WIDGET_ORDER].reverse();
+    assert.deepEqual(readWidgetOrder([]), [...SECTIONS]);
+    const reversed = [...SECTIONS].reverse();
     assert.deepEqual(readWidgetOrder(reversed), reversed, 'a full permutation kept as is');
   });
 

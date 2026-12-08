@@ -498,7 +498,7 @@ function trustedMarkdown(value: string): vscode.MarkdownString {
  * intervals in effect, in status bar order) and the display options with one-click toggles, plus a
  * link to the full panel. `isDarwin`: the provider reports the system load (TelemetryPlatformProvider.platformName).
  */
-export function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): string {
+function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): string {
   const mode = config.tooltipMode;
   const shown: Record<SectionId, boolean> = {
     cpu: config.showCpuUsage,

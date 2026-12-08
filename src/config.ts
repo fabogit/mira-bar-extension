@@ -26,9 +26,6 @@ export type SectionId = 'cpu' | 'freq' | 'temp' | 'mem' | 'battery' | 'disk';
 /** Every section, in the default left-to-right order of the widgets. */
 export const SECTIONS: readonly SectionId[] = ['cpu', 'freq', 'temp', 'mem', 'battery', 'disk'];
 
-/** Default left-to-right order of the status bar widgets (mirabar.order). */
-export const DEFAULT_WIDGET_ORDER: readonly SectionId[] = SECTIONS;
-
 /**
  * Validates mirabar.order: keeps known, unique section ids in the given order and appends any
  * missing section in its default position, so a partial or invalid list never hides a widget.
@@ -42,7 +39,7 @@ export function readWidgetOrder(raw: unknown): SectionId[] {
       }
     }
   }
-  for (const section of DEFAULT_WIDGET_ORDER) {
+  for (const section of SECTIONS) {
     if (!order.includes(section)) {
       order.push(section);
     }
@@ -55,7 +52,7 @@ export const MIN_INTERVAL_MS = 200;
 export const MAX_INTERVAL_MS = 3_600_000;
 
 /** Platforms whose minimums have been measured. */
-export type MeasuredPlatform = 'darwin' | 'linux';
+type MeasuredPlatform = 'darwin' | 'linux';
 
 /**
  * Measured minimum status bar interval per platform and section, in milliseconds: the interval at which
@@ -64,7 +61,7 @@ export type MeasuredPlatform = 'darwin' | 'linux';
  * tooltips reuse the latest reading. The defaults keep the whole extension within the budget.
  * The rule and the measurements: docs/ARCHITECTURE.md, "Refresh Floors" (ADR-0010).
  */
-export const MEASURED_MIN_STATUS_BAR_MS: Readonly<Record<MeasuredPlatform, Readonly<Record<SectionId, number>>>> = {
+const MEASURED_MIN_STATUS_BAR_MS: Readonly<Record<MeasuredPlatform, Readonly<Record<SectionId, number>>>> = {
   /**
    * Apple M4, 2026-09-30, test/bench-darwin.mjs and test/bench-extension.mjs. Temperature: one sensor
    * pass costs 40.4 ms of CPU across the system (HID server and our worker thread) plus 1.1 ms in the

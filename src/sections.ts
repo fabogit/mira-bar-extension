@@ -54,7 +54,7 @@ export const SECTION_LABELS: Record<SectionId, (isDarwin: boolean) => string> = 
  *
  * @param updatedAt - Formatted time of the reading.
  */
-export function tooltipFooter(updatedAt: string): string[] {
+function tooltipFooter(updatedAt: string): string[] {
   return ['---', `*Updated at ${updatedAt}*`, '', '[$(gear) Settings](command:mirabar.openSettings) · [$(refresh) Refresh](command:mirabar.refresh)'];
 }
 

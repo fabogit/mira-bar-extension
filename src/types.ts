@@ -86,7 +86,7 @@ export interface CpuFreqInfo {
 /**
  * Represents system load average statistics (1m, 5m, 15m) and the core count that normalizes them.
  */
-export interface CpuLoadInfo {
+interface CpuLoadInfo {
   /** 1-minute exponential system load average. */
   load1: number;
   /** 5-minute exponential system load average. */
