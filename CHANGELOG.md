@@ -2,13 +2,38 @@
 
 All notable changes to this project. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Decisions behind the changes: [docs/adr/](docs/adr/README.md).
 
-## [Unreleased]
+## [1.3.1] - Unreleased
+
+Codebase polish and Linux read latency (roadmap Phase 2.1, milestone [v1.3.1](https://github.com/fabogit/mira-bar-extension/milestone/7)). **Requires VS Code 1.123 or later** (it was 1.105): the extension now runs on Node 24, the Node of the VS Code extension host.
+
+### Fixed
+
+- Tooltips run only MiraBar's own commands. Text from outside, such as a disk path, a sensor label or the battery status, can no longer add a link that runs another command to a tooltip (#61).
+- The sections no longer stop when the system clock is set back: the schedule uses a monotonic clock (#62).
+- Linux: the CPU temperature is found again after its driver is reloaded, and a reused `hwmon` number no longer shows another device (such as the memory sensor) as the CPU. The CPU sensor is opened by its device path and checked by its name, and is searched again after 3 failed reads. Batteries are scanned again every minute, so one that appears later is counted; measured, a battery rescan costs 43 µs at the median instead of 196 µs for a full scan, and the rescan of a CPU sensor fallback 191 µs instead of 670 µs, because both stop at the class links when no device changed (#64).
+- Linux: a file descriptor leaked when a sysfs reader (CPU frequency, CPU sensor, battery) was closed, reopened and closed again while a refresh was in flight (#63).
+- Settings: toggles, the settings panel and *Restore defaults* write to the scope that sets the value (workspace folder, workspace or user) instead of always the user settings (#42). A setting with an invalid value (an unknown format or unit, a text instead of a list) falls back to its default and is reported once in the MiraBar output channel, instead of showing `undefined` or a wrong unit (#43). Duplicate disk paths no longer push other paths out of the 32-path limit (#51).
+- Battery tooltip: the *Condition: Normal* row, which was always the same, is gone (#44). The settings panel keeps working after a failed message (#44).
+- Linux: available memory is computed from `MemFree`, `Buffers` and `Cached` when `/proc/meminfo` has no `MemAvailable`, instead of showing 100% used (#52). Linux rescans every 60 s for a temperature sensor or battery that was missing at startup (#45).
+- macOS: only the first temperature read waits for the first sensor pass, at most 250 ms (it was every read made before the pass ended); the native addon is loaded only from the extension's own folder (#44). The extension no longer fails to activate if the addon cannot be loaded (#46).
+- Display: byte sizes and durations pick their unit after rounding (`1023.999 B` is `1.00 KB`, 59999 ms is `1 min`), and a narrow table column no longer shows a cut `...` (#47). The macOS load showed `NaN%` when the core count was unknown (#47).
 
 ### Changed
 
 - Linux: the files read at every sample (cpufreq, CPU sensor, battery) stay open and are read again from offset 0 instead of being opened and closed each time, and CPU frequency is read once per cpufreq policy. On the test laptop the CPU frequency read blocks the extension host thread for 160 µs at the 95th percentile at 200 ms instead of ~315 µs, within the 250 µs target ([ADR-0017](docs/adr/0017-linux-sysfs-reads-kept-open-battery-refresh.md)) (#40).
 - Linux, ACPI batteries: from a 1 s battery interval up, the battery is read on the libuv pool 100 ms before each read, so the embedded controller query (~250 µs, once the driver's 1 s cache has expired) no longer runs on the extension host thread: at the 10 s default the thread is blocked ~135-150 µs per read instead of ~280-310 µs (median), p95 ~225-240 µs instead of ~315-485 µs (ADR-0017) (#40).
-- Development: `test:linux-sysfs` (descriptors kept open, cpufreq per policy); `bench:linux` compares the two ways of reading the battery with the ACPI cache expired (#40).
+- Problems found while reading the system (a failed addon, an invalid setting) go to the MiraBar output channel instead of the console (#46).
+- README rewritten for people who install the extension (supported platforms, installation, troubleshooting); the development guide moved to [CONTRIBUTING.md](CONTRIBUTING.md); ARCHITECTURE, ROADMAP and the ADRs corrected; the Linux plan and the Darwin audit moved to `docs/archive/` (#56, #57, #58). Setting descriptions say macOS instead of Darwin and describe each option of the enum settings (#59).
+
+### Development
+
+- Node 24.23.0 (`.node-version`), pnpm 11.29.0 pinned by `packageManager`; the production bundle targets Node 24 (#55).
+- Biome is the linter and the formatter (`pnpm lint`, `pnpm run format`, `pnpm run format:check`); the formatting commit is in `.git-blame-ignore-revs`. The TypeScript options are stricter, `typecheck` is one run that also checks the build and test scripts, and the F5 `watch` task reports the end of each build and the errors in the Problems panel (#55).
+- The VSIX is built from an explicit allowlist (`.vscodeignore`) and checked in CI against the exact list of its files (#55, #54).
+- CI (#54): `ci.yml` builds and tests both targets on every push to `develop` and `main` and on every pull request; `release.yml` uses the same reusable `build.yml` (runners `ubuntu-26.04` and `macos-26`). A release is created only for a `vX.Y.Z` tag on `main` that equals the version in `package.json`, and never replaces an existing one; there are no pre-releases. Dependabot updates the actions and the npm dependencies.
+- Tests: `node:test` with one runner (`pnpm test` for the portable unit tests, `pnpm run test:host` for this machine, opt-in `pnpm run test:soak`); unit tests for the formatting, renderers, settings, Linux providers (mocked sysfs trees), the darwin provider (a fake addon) and the monitor (a fake clock) (#50, #51, #52, #53). They replace `test:extension`, `test:linux-temp`, `test:linux-battery`, `test:linux-sysfs`, `test:darwin`, `test:integration` and `test:linux`. `bash test/verify-macos.sh` runs every check on a Mac and writes a report to `docs/verification/`.
+- `bench:linux` compares the two ways of reading the battery with the ACPI cache expired (#40).
+- Names: `ResourceMonitor` is `StatusBarMonitor`, `TooltipSection` is `SectionId`, `CpuTempInfo` is `TemperatureInfo`; exports nothing outside its file uses are gone (#49). `binding.gyp` was removed (#48).
 
 ## [1.3.0] - 2026-10-03
 
@@ -73,4 +98,4 @@ Earlier versions are betas: 1.0.0 and 1.0.1 are VSIX packages on GitHub Releases
 
 ## [1.0.1] - 2026-09-09 / [1.0.0] - 2026-09-07 (beta, GitHub Releases)
 
-- First release: Linux status bar widgets for CPU, frequency, temperature, memory, battery and disk, with monospace tooltip tables and quick toggles.
+- First release (extension *Resource Monitor NG*, `fabo.resource-monitor-ng`): Linux status bar widgets for CPU, frequency, temperature, memory, battery and disk, with monospace tooltip tables and quick toggles.
