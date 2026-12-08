@@ -5,7 +5,7 @@
 
 ## Context
 
-The audit (`docs/audit-darwin-memory-2026-09.md`) found that `mach_host_self()` was called on every read and never released: about 3 Mach send-right references leaked per tick. CoreFoundation, IOKit and Mach objects were released by hand on each path, global variables held addon state, CF values were read without type checks (a wrong type could crash the Extension Host) and `napi_status` results were ignored.
+The audit ([`docs/archive/audit-darwin-memory-2026-09.md`](../archive/audit-darwin-memory-2026-09.md)) found that `mach_host_self()` was called on every read and never released: about 3 Mach send-right references leaked per tick. CoreFoundation, IOKit and Mach objects were released by hand on each path, global variables held addon state, CF values were read without type checks (a wrong type could crash the Extension Host) and `napi_status` results were ignored.
 
 ## Decision
 

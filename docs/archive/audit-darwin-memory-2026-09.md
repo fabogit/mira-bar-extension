@@ -1,13 +1,14 @@
 # MiraBar: memory leak and refactor audit, darwin (2026-09-29, rev. 2)
 
+> Historical: completed in 1.2.0. File names, line numbers and commands below describe `develop` @ 0e09a22 and no longer match the code (for example `binding.gyp` was removed and `ResourceMonitor` is now `StatusBarMonitor`). Current design: [ARCHITECTURE](../ARCHITECTURE.md) and the [ADRs](../adr/README.md).
+
 Scope: native/darwin/src/addon.cc, native/darwin/compile.sh + binding.gyp, src/platform/darwin/*, src/extension.ts (darwin-relevant paths).
 Baseline: the analysed sources (native/, src/) are byte-identical to `origin/develop` 0e09a22 of fabogit/mira-bar-extension, so every file:line reference applies to develop. The analysis ran on an untracked copy of the sources.
-Rev. 2 re-verified every rev. 1 finding against the code and added the items marked **NEW**. The sections below are the original report (file:line references point to develop 0e09a22). The work plan was kept in a separate Claude Doc.
-Skills applied: cpp-coding-standards (R.1 RAII, P.8, C.21), memory-safety-patterns, nodejs-core (napi, native-memory).
+Rev. 2 re-verified every rev. 1 finding against the code and added the items marked **NEW**. The sections below are the original report (file:line references point to develop 0e09a22).
 
 ## Resolution status (2026-10-01)
 
-All 11 items are fixed on the branch `fix/darwin-memory` of mira-bar-extension (from `develop` 0e09a22), merged into the local `develop` on 2026-10-01 (`c5ebaba`, not pushed) together with Phase 1.2. The decisions are recorded as ADR-0002 to ADR-0006, ADR-0011 and ADR-0014 in `docs/adr/`. Confirmed on the Apple M4 with `test/leak-darwin.mjs`: Mach host port references stable, no RSS growth, memory pressure 62% "Warning" matching the kernel, `getDieTemperature` 2.1 µs per call (was 18,046 µs). Also verified on Linux with mocked Apple APIs under ASan/UBSan (0 live CF objects, 0 host urefs at exit) and TSan.
+All 11 items are fixed on the branch `fix/darwin-memory` of mira-bar-extension (from `develop` 0e09a22), merged into `develop` on 2026-10-01 (`c5ebaba`) together with Phase 1.2. The decisions are recorded as ADR-0002 to ADR-0006, ADR-0011 and ADR-0014 in `docs/adr/`. Confirmed on the Apple M4 with `test/leak-darwin.mjs`: Mach host port references stable, no RSS growth, memory pressure 62% "Warning" matching the kernel, `getDieTemperature` 2.1 µs per call (was 18,046 µs). Also verified on Linux with mocked Apple APIs under ASan/UBSan (0 live CF objects, 0 host urefs at exit) and TSan.
 
 | # | Resolution |
 |---|------------|
@@ -23,7 +24,7 @@ All 11 items are fixed on the branch `fix/darwin-memory` of mira-bar-extension (
 | 10 | `100 - kern.memorystatus_level` plus `pressureLevel` from `kern.memorystatus_vm_pressure_level` |
 | 11 | `getCpuTicks(Uint32Array)` double buffer, `>>> 0` deltas |
 
-Still open: the `ResourceMonitor` class of §6 (deferred, see docs/ROADMAP.md Phase 1.1). The refresh model, settings panel and widget order added on the same branch are described in docs/ARCHITECTURE.md; the decisions and their reasons are in the Claude Doc plan.
+The `ResourceMonitor` class of §6 was done in 1.2.0 ([ADR-0009](../adr/0009-per-section-intervals-deadline-scheduler.md)); it was renamed `StatusBarMonitor` in 1.3.1. The refresh model, settings panel and widget order added on the same branch are described in [ARCHITECTURE](../ARCHITECTURE.md); the decisions and their reasons are in the [ADRs](../adr/README.md).
 
 ## Priority summary
 
@@ -225,4 +226,3 @@ Also:
 4. In VS Code: change `mirabar.alignment` 20 times, then run Developer: Reload Window during a tick. The `[MiraBar]` logs must stop after deactivate.
 
 Work on a branch from develop (`git switch -c develop origin/develop && git switch -c fix/darwin-memory`). The macos-14 CI job already runs `test:darwin` and `test:integration`; test/leak-darwin.mjs can be added there.
-The session's device_bash runs in a Linux VM, so the macOS addon cannot be compiled or run from the session. The user runs the tests on the Mac.

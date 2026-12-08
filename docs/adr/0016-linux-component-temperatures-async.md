@@ -1,13 +1,13 @@
 # ADR-0016: Linux component temperatures read asynchronously, CPU limit from the kernel
 
 - **Status**: Accepted
-- **Date**: 2026-10-01 (Phase 2); sleeping devices section 2026-10-03
+- **Date**: 2026-10-01 (Phase 2); sleeping devices section 2026-10-03; SATA drives section 2026-10-03
 
 ## Context
 
 On Linux the temperature tooltip showed only the CPU sensor, against a fixed 100 °C limit, while macOS also shows the NAND SSD and the battery cell. hwmon and power_supply expose more components: NVMe drives (`nvme`, Composite), DDR4/DDR5 modules (`jc42`, `spd5118`), wireless adapters (`mt7921_phy0`, `iwlwifi_*`, `ath*k`), and on some laptops the battery (`power_supply/BAT*/temp`, tenths of °C). Issues #4, #33-#36.
 
-Measured on the test laptop (Framework, AMD, 2026-10-01; 200 synchronous reads per file):
+Measured on the test laptop (Framework 13, Ryzen 7 7840U, 2026-10-01; 200 synchronous reads per file):
 
 | File | Median | p95 | Max | CPU per read |
 | :--- | ---: | ---: | ---: | ---: |
@@ -48,7 +48,7 @@ The component reads go through the device and take milliseconds, up to ~41 ms fo
 
 Each component reading is a request to the device (NVMe SMART log command, I2C transfer, Wi-Fi firmware command). When the kernel has runtime-suspended the device, or the controller in front of it, the read resumes it: once per temperature interval, which costs power on battery. Runtime PM state is visible in sysfs as `power/runtime_status` (`active`, `suspended`, `suspending`, `resuming`, `error`, or `unsupported` when runtime PM is disabled for that device).
 
-On the test laptop (Framework, AMD, Arch Linux, kernel 7.2, 2026-10-03), walking up from the `realpath` of each `hwmonN/device`:
+On the test laptop (Framework 13, Ryzen 7 7840U, Arch Linux, kernel 7.2, 2026-10-03), walking up from the `realpath` of each `hwmonN/device`:
 
 | Sensor | Chain (runtime_status) | Node that can be suspended |
 | :--- | :--- | :--- |
@@ -118,3 +118,7 @@ SATA drives are not read. `drivetemp` is not in the component classes.
 - The module is not loaded by default, so the feature would show nothing to most users and invite them to load a driver as root.
 
 To revisit only as an explicit opt-in, after testing drives without SCT.
+
+## Update (2026-12-08, 1.3.1)
+
+The tests are `test/unit/linux-temp.test.ts` and `test/unit/linux-providers.test.ts` (`pnpm test`); the scripts `test:linux-temp` and `test:linux-battery` no longer exist. The 1 ms in the context was the target of Phase 1.1; the current budget is in docs/ROADMAP.md (0.5% of one core, 250 µs of thread time per read). The ~36 µs and ~45 µs above are single early measurements; `bench:linux` gives the CPU sensor read as ~27 µs of thread time at 200 ms and ~9 µs back to back (ARCHITECTURE, "Linux"), the figure to quote. Rediscovery after a driver reload (#64) and the descriptors kept open (#40) are in ADR-0017.

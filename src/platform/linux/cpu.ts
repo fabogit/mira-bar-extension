@@ -14,7 +14,7 @@ interface CoreStat {
 
 /**
  * Minimum jiffies per core between two samples (~50 ms at USER_HZ 100), as on darwin.
- * Closer samples (activation right after priming, forced refresh right after a tick) would read
+ * Closer samples (activation right after priming, forced refresh right after a read) would read
  * 0% or 100% per core, so they return the previous result and keep the baseline instead.
  */
 const MIN_TICKS_PER_CORE = 5;

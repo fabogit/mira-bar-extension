@@ -4,10 +4,15 @@ import type { PlatformLogger, TelemetryPlatformProvider } from '../interface.js'
 import { describeError, loadDarwinNativeAddon, type DarwinNativeAddon } from './native_loader.js';
 import { monotonicNow } from '../../clock.js';
 
+/** Cumulative CPU time of one core from os.cpus() (ms, the fallback when the native addon is unavailable). */
 interface CoreTicks {
+  /** Time in user mode. */
   user: number;
+  /** Time in kernel mode (`sys` in os.cpus()). */
   system: number;
+  /** Idle time. */
   idle: number;
+  /** Time in user mode at a low priority (nice). */
   nice: number;
 }
 
@@ -27,6 +32,7 @@ const MIN_TICKS_PER_CORE = 5;
 /** How often a missing battery is re-probed (desktop Macs never gain one; laptops may fail transiently). */
 const BATTERY_RECHECK_MS = 60_000;
 
+/** Memory pressure level reported by the native addon (kern.memorystatus_vm_pressure_level) to its name. */
 const PRESSURE_LEVELS: Record<number, MemoryInfo['pressureLevel']> = {
   1: 'Normal',
   2: 'Warning',
@@ -42,8 +48,11 @@ const PRESSURE_LEVELS: Record<number, MemoryInfo['pressureLevel']> = {
 export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
   public readonly platformName = 'darwin' as const;
 
+  /** The native addon, or null when it is unavailable or failed at startup (Node.js fallbacks are used). */
   private readonly nativeAddon: DarwinNativeAddon | null;
+  /** Chip model and core counts: from the addon, or from os.cpus() with no P/E split. */
   private readonly topology: CpuTopology;
+  /** Result of the last CPU sample, returned again when a new sample cannot be computed (too close, kernel failure). */
   private lastCpuResult: CpuUsageInfo = { overallPercent: 0, perCorePercent: [] };
 
   /** Core architecture per logical core, computed once (E-cores are indexed first on Apple Silicon). */
@@ -52,12 +61,15 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
   /** Double-buffered native tick counters: swapped every sample, never reallocated unless cores change. */
   private curTicks = new Uint32Array(0);
   private prevTicks = new Uint32Array(0);
+  /** Core count of the baseline in `prevTicks` (0 when there is none yet). */
   private prevCoreCount = 0;
 
   /** Previous os.cpus() sample, used only when the native addon is unavailable. */
   private prevFallbackTicks: CoreTicks[] | null = null;
 
+  /** Last known battery availability (see isBatteryAvailable()). */
   private batteryPresent = false;
+  /** Monotonic time (this.now) from which a missing battery is probed again. */
   private batteryRecheckAt = 0;
 
   /**
@@ -131,6 +143,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
   /**
    * Reads native tick counters into `curTicks`, growing both buffers if the core count exceeds them.
    *
+   * @param addon - The native addon to read from.
    * @returns Logical core count, or 0 if the kernel query failed.
    */
   private readNativeTicks(addon: DarwinNativeAddon): number {
@@ -144,7 +157,11 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
     return cores;
   }
 
-  /** Makes the sample just read the baseline for the next one, without copying. */
+  /**
+   * Makes the sample just read the baseline for the next one, without copying.
+   *
+   * @param cores - Logical core count of the sample just read.
+   */
   private swapTickBuffers(cores: number): void {
     const previous = this.prevTicks;
     this.prevTicks = this.curTicks;
@@ -311,7 +328,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
   /**
    * Requests a background sensor pass without waiting for it (the call returns the previous reading,
    * which is ignored). The monitor calls it shortly before a temperature read, so that read gets a
-   * reading taken just before it.
+   * reading taken just before it. Does nothing without the native addon.
    */
   public requestTempRefresh(): void {
     this.nativeAddon?.getDieTemperature(0);
@@ -322,7 +339,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
    * Non-blocking (except the first call, which waits up to 250 ms for the first pass): returns the latest
    * background reading. A stale call starts a new pass and still returns the previous reading, so a value
    * can be up to `maxAgeMs` plus one temperature interval old. The minimum interval is set in config.ts
-   * (a full HID pass costs ~16 ms of IPC on an M4).
+   * (a full HID pass costs 41.6 ms of CPU across the system on an M4, ~16-19 ms of wall time, mostly waiting for IPC).
    *
    * @param maxAgeMs - Age after which a background refresh is requested.
    * @returns Synthesized thermal metrics in degrees Celsius, or `null` if unprivileged HID is unavailable.

@@ -23,3 +23,7 @@ The tick awaited `statfs` before re-arming itself. The default disk path is the 
 
 - A dead mount leaves the other sections running; removing it from `mirabar.disk.drives` recovers at once.
 - Covered by `test/extension.test.mjs` ("disk isolation") with a simulated hung `statfs`.
+
+## Update (2026-12-08, 1.3.1)
+
+The "disk isolation" check is now in `test/host/extension.test.mjs` (`pnpm run test:host`).

@@ -29,6 +29,9 @@ export const SECTIONS: readonly SectionId[] = ['cpu', 'freq', 'temp', 'mem', 'ba
 /**
  * Validates mirabar.order: keeps known, unique section ids in the given order and appends any
  * missing section in its default position, so a partial or invalid list never hides a widget.
+ *
+ * @param raw - Untrusted value of mirabar.order (settings or panel).
+ * @returns Every section id exactly once.
  */
 export function readWidgetOrder(raw: unknown): SectionId[] {
   const order: SectionId[] = [];
@@ -47,8 +50,9 @@ export function readWidgetOrder(raw: unknown): SectionId[] {
   return order;
 }
 
-/** Bounds of every interval (status bar and tooltip), in milliseconds. */
+/** Lowest interval accepted anywhere (status bar and tooltip), in milliseconds: the floor with mirabar.allowFastRefresh. */
 export const MIN_INTERVAL_MS = 200;
+/** Highest interval accepted anywhere (status bar and tooltip), in milliseconds (one hour). */
 export const MAX_INTERVAL_MS = 3_600_000;
 
 /** Platforms whose minimums have been measured. */
@@ -99,6 +103,7 @@ const MEASURED_MIN_STATUS_BAR_MS: Readonly<Record<MeasuredPlatform, Readonly<Rec
  * measured minimum: no section can cost more than the budget on a platform we know less about.
  *
  * @param platform - Host platform (default: this process).
+ * @returns The minimum status bar interval of every section, in milliseconds.
  */
 export function measuredMinimums(platform: NodeJS.Platform = process.platform): Readonly<Record<SectionId, number>> {
   if (platform === 'darwin' || platform === 'linux') {
@@ -131,8 +136,9 @@ export const DEFAULT_TOOLTIP_MS: Readonly<Record<SectionId, number>> = {
   disk: 10_000,
 };
 
-/** Status bar base priority bounds. */
+/** Lowest accepted status bar base priority (mirabar.priority). */
 export const MIN_PRIORITY = -10_000;
+/** Highest accepted status bar base priority (mirabar.priority). */
 export const MAX_PRIORITY = 10_000;
 
 /**
@@ -141,6 +147,7 @@ export const MAX_PRIORITY = 10_000;
  * @param section - Status bar section.
  * @param allowFast - mirabar.allowFastRefresh: lowers every minimum to MIN_INTERVAL_MS.
  * @param platform - Host platform whose measurements apply (default: this process).
+ * @returns The minimum in milliseconds: MIN_INTERVAL_MS with `allowFast`, else the larger of it and the measured minimum.
  */
 export function minStatusBarMs(section: SectionId, allowFast: boolean, platform: NodeJS.Platform = process.platform): number {
   return allowFast ? MIN_INTERVAL_MS : Math.max(MIN_INTERVAL_MS, measuredMinimums(platform)[section]);
@@ -152,7 +159,8 @@ export function minStatusBarMs(section: SectionId, allowFast: boolean, platform:
  *
  * @param raw - Untrusted value (settings or panel).
  * @param fallback - Value per section when `raw` has none.
- * @param min - Minimum per section.
+ * @param min - Minimum per section (default: MIN_INTERVAL_MS).
+ * @returns The validated interval of every section, in milliseconds.
  */
 export function readIntervals(
   raw: unknown,
@@ -169,7 +177,13 @@ export function readIntervals(
   return result;
 }
 
-/** Value the user set for a key (any scope), or undefined when only the default applies. */
+/**
+ * Value the user set for a key in any scope (workspace folder, workspace, then user), or undefined when
+ * only the default applies.
+ *
+ * @param config - Configuration to inspect.
+ * @param key - Setting key, without the 'mirabar.' prefix.
+ */
 function userValue(config: vscode.WorkspaceConfiguration, key: string): unknown {
   const inspected = config.inspect<unknown>(key);
   return inspected?.workspaceFolderValue ?? inspected?.workspaceValue ?? inspected?.globalValue;
@@ -178,6 +192,9 @@ function userValue(config: vscode.WorkspaceConfiguration, key: string): unknown 
 /**
  * Stored per-section intervals (mirabar.statusBarMs, mirabar.tooltipMs) with defaults for the sections
  * the user did not set, before any minimum is applied.
+ *
+ * @param config - Configuration to read (default: the 'mirabar' section of the workspace configuration).
+ * @returns The status bar and tooltip intervals per section, in milliseconds.
  */
 export function readStoredIntervals(config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration('mirabar')): {
   statusBarMs: Record<SectionId, number>;
@@ -257,12 +274,20 @@ const reported = new Set<string>();
 /**
  * Sets where invalid settings are reported (the output channel; undefined stops reporting). Values read
  * before it is set are reported at the first read after.
+ *
+ * @param log - Receiver of the warnings, or undefined to stop reporting.
  */
 export function setConfigLog(log: { warn(message: string): void } | undefined): void {
   warn = log ? (message) => log.warn(message) : undefined;
 }
 
-/** Reports an invalid setting once per value. */
+/**
+ * Reports an invalid setting once per value.
+ *
+ * @param key - Setting key, without the 'mirabar.' prefix.
+ * @param raw - The invalid value as read.
+ * @param fallback - Value used instead.
+ */
 function reportInvalid(key: string, raw: unknown, fallback: unknown): void {
   const id = `${key}=${JSON.stringify(raw)}`;
   if (!warn || reported.has(id)) {
@@ -276,6 +301,13 @@ function reportInvalid(key: string, raw: unknown, fallback: unknown): void {
 // or an unknown option is only underlined), so every value is checked here: an invalid one falls back to
 // the default and is logged.
 
+/**
+ * A boolean setting; a value of another type is reported and replaced by `fallback`.
+ *
+ * @param config - Configuration to read.
+ * @param key - Setting key, without the 'mirabar.' prefix.
+ * @param fallback - Value when the setting is unset or invalid.
+ */
 function readBoolean(config: vscode.WorkspaceConfiguration, key: string, fallback: boolean): boolean {
   const raw = config.get<unknown>(key);
   if (raw === undefined || typeof raw === 'boolean') {
@@ -285,6 +317,14 @@ function readBoolean(config: vscode.WorkspaceConfiguration, key: string, fallbac
   return fallback;
 }
 
+/**
+ * A setting restricted to a list of strings; a value outside the list is reported and replaced by `fallback`.
+ *
+ * @param config - Configuration to read.
+ * @param key - Setting key, without the 'mirabar.' prefix.
+ * @param options - Accepted values.
+ * @param fallback - Value when the setting is unset or invalid.
+ */
 function readEnum<T extends string>(config: vscode.WorkspaceConfiguration, key: string, options: readonly T[], fallback: T): T {
   const raw = config.get<unknown>(key);
   if (raw === undefined) {
@@ -297,7 +337,14 @@ function readEnum<T extends string>(config: vscode.WorkspaceConfiguration, key: 
   return fallback;
 }
 
-/** A list of strings: entries that are not strings are dropped (and reported), the others kept. */
+/**
+ * A list of strings: entries that are not strings are dropped (and reported), the others kept. A value
+ * that is not a list is reported and replaced by `fallback`.
+ *
+ * @param config - Configuration to read.
+ * @param key - Setting key, without the 'mirabar.' prefix.
+ * @param fallback - Value when the setting is unset or invalid (copied, never returned as is).
+ */
 function readStringArray(config: vscode.WorkspaceConfiguration, key: string, fallback: readonly string[]): string[] {
   const raw = config.get<unknown>(key);
   if (raw === undefined) {
@@ -314,7 +361,15 @@ function readStringArray(config: vscode.WorkspaceConfiguration, key: string, fal
   return strings;
 }
 
-/** A finite number, clamped to [min, max]. */
+/**
+ * A finite number, clamped to [min, max]; a value that is not a finite number is reported and replaced by `fallback`.
+ *
+ * @param config - Configuration to read.
+ * @param key - Setting key, without the 'mirabar.' prefix.
+ * @param fallback - Value when the setting is unset or invalid (clamped too).
+ * @param min - Lowest accepted value.
+ * @param max - Highest accepted value.
+ */
 function readFiniteNumber(config: vscode.WorkspaceConfiguration, key: string, fallback: number, min: number, max: number): number {
   const raw = config.get<unknown>(key);
   let value = fallback;
@@ -326,13 +381,20 @@ function readFiniteNumber(config: vscode.WorkspaceConfiguration, key: string, fa
   return Math.min(max, Math.max(min, value));
 }
 
-/** The other value of a two-option setting: the quick toggles (commands and gear tooltip links). */
+/**
+ * The other value of a two-option setting: the quick toggles (commands and gear tooltip links).
+ *
+ * @param options - The two values of the setting.
+ * @param value - Current value.
+ * @returns The option that is not `value` (the first one when `value` is neither).
+ */
 export function otherOption<T>(options: readonly [T, T], value: T): T {
   return value === options[0] ? options[1] : options[0];
 }
 
 /**
- * Retrieves the current MiraBar settings from VS Code workspace configuration.
+ * Retrieves the current MiraBar settings from VS Code workspace configuration. Invalid values are logged
+ * (see setConfigLog) and replaced by the default.
  *
  * @returns An immutable snapshot of the user configuration with safe defaults applied.
  */

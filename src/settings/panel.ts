@@ -3,8 +3,14 @@ import { randomBytes } from 'node:crypto';
 import { readSettingsSnapshot, resetSettings, validateSetting, writeSetting } from './schema.js';
 import { renderSettingsHtml } from './panel_html.js';
 
+/** Messages the webview sends: ready (page loaded), update (one setting changed), reset (restore the defaults), openJson (open the VS Code settings editor). */
 type PanelMessage = { type: 'ready' } | { type: 'update'; key: string; value: unknown } | { type: 'reset' } | { type: 'openJson' };
 
+/**
+ * Checks the shape of an untrusted message from the webview (the value of an update is validated later, by validateSetting()).
+ *
+ * @param msg - Message as received.
+ */
 function isPanelMessage(msg: unknown): msg is PanelMessage {
   if (msg === null || typeof msg !== 'object') {
     return false;
@@ -25,10 +31,12 @@ function isPanelMessage(msg: unknown): msg is PanelMessage {
 /**
  * Singleton settings panel (editor tab). It is a front-end for the regular VS Code settings:
  * every change is validated against EDITABLE_SETTINGS and written to the scope that sets the value
- * (workspace folder, workspace or user settings: the one that takes effect), and the panel re-renders from the effective configuration on every change (including edits made in
- * settings.json), so there is a single source of truth.
+ * (workspace folder, workspace or user settings: the one that takes effect), and the panel re-renders from
+ * the effective configuration on every change (including edits made in settings.json), so there is a
+ * single source of truth.
  */
 export class SettingsPanel implements vscode.Disposable {
+  /** The open panel, if any: at most one exists. */
   private static current: SettingsPanel | undefined;
 
   private readonly disposables: vscode.Disposable[] = [];
@@ -67,6 +75,12 @@ export class SettingsPanel implements vscode.Disposable {
     SettingsPanel.current?.dispose();
   }
 
+  /**
+   * Creates the webview, renders the page with a fresh CSP nonce and starts handling its messages.
+   *
+   * @param panel - The webview panel created by show().
+   * @param platform - Host platform, injected into the page (section names, measured minimums).
+   */
   private constructor(
     private readonly panel: vscode.WebviewPanel,
     platform: NodeJS.Platform
@@ -82,6 +96,13 @@ export class SettingsPanel implements vscode.Disposable {
     );
   }
 
+  /**
+   * Handles one message from the webview: an update is validated and written (a rejected one is reported
+   * and the page gets the effective values back), a reset removes every editable setting. Errors are
+   * reported to the page, never thrown.
+   *
+   * @param msg - Untrusted message as received.
+   */
   private async onMessage(msg: unknown): Promise<void> {
     if (!isPanelMessage(msg)) {
       return;
@@ -121,6 +142,7 @@ export class SettingsPanel implements vscode.Disposable {
     }
   }
 
+  /** Sends the effective values to the page (its single source of truth for the controls). */
   private postState(): void {
     if (this.disposed) {
       return;
@@ -131,6 +153,7 @@ export class SettingsPanel implements vscode.Disposable {
     });
   }
 
+  /** Closes the panel and releases its listeners. Safe to call twice (also called when the user closes the tab). */
   public dispose(): void {
     if (this.disposed) {
       return;

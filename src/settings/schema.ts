@@ -23,12 +23,16 @@ import {
 
 /** A setting the panel may write: the kind decides the validation and the fields it needs. */
 type SettingSpec =
+  // A boolean, a list of paths (`stringArray`), the widget order (`order`) or the per-section intervals (`intervals`): no extra fields.
   | {
       /** Key under the `mirabar` configuration section. */
       readonly key: string;
+      /** Decides the validation in validateSetting(). */
       readonly kind: 'boolean' | 'stringArray' | 'order' | 'intervals';
     }
+  // A finite number, rounded and clamped to [min, max] (the lowest and highest accepted values).
   | { readonly key: string; readonly kind: 'number'; readonly min: number; readonly max: number }
+  // One of a fixed list of strings: `options` are the accepted values (the option lists of types.ts).
   | { readonly key: string; readonly kind: 'enum'; readonly options: readonly string[] };
 
 /**
@@ -61,6 +65,7 @@ export const EDITABLE_SETTINGS: readonly SettingSpec[] = [
   { key: 'priority', kind: 'number', min: MIN_PRIORITY, max: MAX_PRIORITY },
 ];
 
+/** Outcome of validateSetting(): the value to store, or why it was rejected. */
 type ValidationResult = { ok: true; value: unknown } | { ok: false; reason: string };
 
 /**
@@ -116,6 +121,8 @@ export function validateSetting(key: string, value: unknown): ValidationResult {
  * Current values keyed like the settings, for the panel: defaults applied and clamped. Intervals are the
  * stored values (defaults for the sections the user did not set); the panel shows the minimums and the
  * effective values itself.
+ *
+ * @returns One entry per EDITABLE_SETTINGS key.
  */
 export function readSettingsSnapshot(): Record<string, unknown> {
   const c = getConfig();
@@ -147,18 +154,25 @@ export function readSettingsSnapshot(): Record<string, unknown> {
   };
 }
 
-/** Settings scopes the extension writes, from the most specific (VS Code reads them in this order). */
+/**
+ * Settings scopes the extension writes, from the most specific (VS Code reads them in this order): the
+ * name for messages, the configuration target for update() and the key of the value in inspect().
+ */
 const SCOPES = [
   { name: 'workspace folder', target: vscode.ConfigurationTarget.WorkspaceFolder, value: 'workspaceFolderValue' },
   { name: 'workspace', target: vscode.ConfigurationTarget.Workspace, value: 'workspaceValue' },
   { name: 'user', target: vscode.ConfigurationTarget.Global, value: 'globalValue' },
 ] as const;
 
+/** Name of a scope in SCOPES, reported to the panel. */
 type SettingScope = (typeof SCOPES)[number]['name'];
 
 /**
  * Most specific scope that sets `key` (the value VS Code applies), or the user settings when none does:
  * a write anywhere else would leave the effective value unchanged.
+ *
+ * @param configuration - The 'mirabar' section of the workspace configuration.
+ * @param key - Setting key under `mirabar`.
  */
 function scopeOf(configuration: vscode.WorkspaceConfiguration, key: string): (typeof SCOPES)[number] {
   const inspected = configuration.inspect<unknown>(key);
@@ -169,6 +183,8 @@ function scopeOf(configuration: vscode.WorkspaceConfiguration, key: string): (ty
  * Writes one validated setting to the scope that sets it (workspace folder, workspace or user settings),
  * so the change takes effect.
  *
+ * @param key - Setting key under `mirabar` (validated by validateSetting()).
+ * @param value - Validated value to store.
  * @returns The scope written.
  */
 export async function writeSetting(key: string, value: unknown): Promise<SettingScope> {

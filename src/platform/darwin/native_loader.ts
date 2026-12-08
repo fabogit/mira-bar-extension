@@ -73,7 +73,7 @@ export interface DarwinNativeAddon {
   /**
    * Returns the latest SoC die, NAND SSD and battery temperatures from IOHIDEventSystemClient.
    *
-   * Sensors are read on a native background thread (~16 ms per pass on an M4): a new pass starts when
+   * Sensors are read on a native background thread (~16-19 ms of wall time per pass on an M4): a new pass starts when
    * the latest reading is older than `maxAgeMs`, and its result is returned by a later call (a value can
    * be up to `maxAgeMs` + one call interval old). Only the first call with a non-zero `maxAgeMs` waits,
    * up to 250 ms, for the first pass; every other call returns at once (`null` until a pass completes).

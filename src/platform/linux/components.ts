@@ -16,6 +16,7 @@ import { monotonicNow, NEVER } from '../../clock.js';
 /** Interval between two scans of hwmon and power_supply (hotplug, driver reloads). */
 const RESCAN_MS = 60_000;
 
+/** Kind of component a sensor belongs to: NVMe SSD, RAM module, wireless adapter or battery. */
 type ComponentKind = 'ssd' | 'ram' | 'wifi' | 'battery';
 
 /** Row order in the tooltip and labels: the first when a kind has one sensor, the second (+ id) with several. */
@@ -29,9 +30,12 @@ const KINDS: Record<ComponentKind, { single: string; multiple: string }> = {
 /** Wireless drivers whose hwmon device is not under an ieee80211 phy (iwlwifi registers a thermal zone). */
 const WIFI_HWMON_NAME = /^(iwlwifi|mt76|mt79|ath\d+k|rtw)/;
 
+/** One component temperature sensor found by a scan. */
 interface ComponentSensor {
   kind: ComponentKind;
+  /** Name shown in the tooltip (KINDS, with the device id when the kind has several sensors). */
   label: string;
+  /** File read for the temperature (`temp1_input` for hwmon, `temp` for power_supply), by canonical path. */
   inputPath: string;
   /** Divisor from the file's unit to °C: 1000 for hwmon (m°C), 10 for power_supply (tenths). */
   divisor: number;
@@ -39,7 +43,9 @@ interface ComponentSensor {
   limitsDir: string | null;
   /** Whether the limits were read: deferred to the first pass that finds the device awake. */
   limitsRead: boolean;
+  /** `temp1_max` in °C, when the device reports a plausible one. */
   maxCelsius?: number | undefined;
+  /** `temp1_crit` in °C, when the device reports a plausible one. */
   critCelsius?: number | undefined;
   /**
    * `power/runtime_status` files of the device and of its ancestors whose runtime PM was enabled at
@@ -52,6 +58,7 @@ interface ComponentSensor {
 interface ComponentReadings {
   /** Time the pass started (monotonic ms, src/clock.ts). */
   at: number;
+  /** One reading per sensor, in KINDS order; a sleeping device has `celsius: null`, an unreadable one is left out. */
   sensors: TempSensorReading[];
 }
 
@@ -68,10 +75,15 @@ interface ComponentReadings {
  * its row is reported asleep (`celsius: null`) until a pass finds the device active again.
  */
 export class ComponentTempProvider {
+  /** Sensors found by the last scan. */
   private sensors: readonly ComponentSensor[] = [];
+  /** Monotonic time of the last scan (NEVER before the first). */
   private scannedAt = NEVER;
+  /** The pass in progress, or null. */
   private inFlight: Promise<void> | null = null;
+  /** Latest completed pass. */
   private last: ComponentReadings | null = null;
+  /** Current mirabar.temperature.componentSensors value. */
   private mode: ComponentSensorsMode = 'awake';
   /** Incremented when the mode changes: a pass started before keeps neither its scan nor its readings. */
   private generation = 0;
@@ -93,6 +105,8 @@ export class ComponentTempProvider {
   /**
    * Applies mirabar.temperature.componentSensors. 'off' drops the sensors and the readings, and turning
    * them back on scans again at the next pass; between 'awake' and 'always' the readings are kept.
+   *
+   * @param mode - New value of mirabar.temperature.componentSensors.
    */
   public setMode(mode: ComponentSensorsMode): void {
     if (mode === this.mode) {
@@ -129,6 +143,10 @@ export class ComponentTempProvider {
     return this.inFlight;
   }
 
+  /**
+   * One pass: rescans the sensors when the last scan is RESCAN_MS old, then reads them one after the other
+   * and stores the result in `last`. A mode change during the pass discards its results.
+   */
   private async pass(): Promise<void> {
     const generation = this.generation;
     const skipAsleep = this.mode === 'awake';
@@ -177,6 +195,9 @@ export class ComponentTempProvider {
    * Finds the component sensors and their limits (limits are static, read once per scan). With
    * `skipAsleep`, a runtime-suspended device is not read: its input file only has to exist, and its
    * limits are kept from the previous scan or read by the first pass that finds it awake.
+   *
+   * @param skipAsleep - Do not read the sensors of runtime-suspended devices ('awake' mode).
+   * @returns The sensors found, sorted by kind (KINDS order) and device id, with their labels.
    */
   private async scan(skipAsleep: boolean): Promise<ComponentSensor[]> {
     const found: Array<Omit<ComponentSensor, 'label'> & { id: string }> = [];
@@ -266,6 +287,10 @@ export class ComponentTempProvider {
  * the next scan picks that up). For an NVMe drive this is the PCI function (the `nvme` class device is
  * 'unsupported') and its PCIe port; for a DIMM sensor, the SMBus/I2C controller (the I2C client is
  * 'unsupported' and the adapter has no runtime attributes); for a Wi-Fi chip, its PCI function and port.
+ *
+ * @param device - Canonical device path under /sys/devices, or null when unknown.
+ * @param devicesRoot - Canonical path of /sys/devices, or null when unreadable.
+ * @returns The files to check with isAsleep() (empty when no node of the chain can be suspended).
  */
 async function runtimePmFiles(device: string | null, devicesRoot: string | null): Promise<string[]> {
   const files: string[] = [];
@@ -287,6 +312,8 @@ async function runtimePmFiles(device: string | null, devicesRoot: string | null)
  * 'suspending' ('active', 'resuming', 'error' or a missing file: the sensor is read). The attribute is
  * served from the kernel's runtime PM bookkeeping without touching the device, so it is read
  * synchronously like the CPU sensor: ~25 µs per file, against ~200 µs of CPU through fs.promises.
+ *
+ * @param statusFiles - `power/runtime_status` files of the device and its ancestors (runtimePmFiles()).
  */
 function isAsleep(statusFiles: readonly string[]): boolean {
   for (const file of statusFiles) {
@@ -299,7 +326,12 @@ function isAsleep(statusFiles: readonly string[]): boolean {
   return false;
 }
 
-/** Reads a sensor's `temp1_max` / `temp1_crit` (for NVMe, `temp1_max` is a command to the drive). */
+/**
+ * Reads a sensor's `temp1_max` / `temp1_crit` (for NVMe, `temp1_max` is a command to the drive) and marks
+ * its limits as read.
+ *
+ * @param s - Sensor to update (its limits are set in place).
+ */
 async function readLimits(s: Omit<ComponentSensor, 'label'>): Promise<void> {
   if (s.limitsDir !== null) {
     s.maxCelsius = plausibleLimit(await readNumberAsync(path.join(s.limitsDir, 'temp1_max')), 1000);
@@ -308,7 +340,11 @@ async function readLimits(s: Omit<ComponentSensor, 'label'>): Promise<void> {
   s.limitsRead = true;
 }
 
-/** A directory's entries in natural order (hwmon2 before hwmon10), or `[]` if it is missing. */
+/**
+ * A directory's entries in natural order (hwmon2 before hwmon10), or `[]` if it is missing.
+ *
+ * @param dir - Directory to list.
+ */
 async function listDirSorted(dir: string): Promise<string[]> {
   return (await listDirAsync(dir)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }

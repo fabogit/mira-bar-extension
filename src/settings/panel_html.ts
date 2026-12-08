@@ -15,7 +15,13 @@ import {
   type DiskSpaceFormat,
 } from '../types.js';
 
-/** Limits shared with config.ts (single source), injected into the panel script and texts. */
+/**
+ * Limits shared with config.ts (single source), injected into the panel script and texts.
+ *
+ * @param platform - Host platform whose measured minimums apply.
+ * @returns The absolute interval bounds (`intervalMin`, `intervalMax`, ms), the measured minimum
+ *   status bar interval per section (`measuredMin`, ms) and the priority bounds (`priorityMin`, `priorityMax`).
+ */
 function limits(platform: NodeJS.Platform) {
   return {
     intervalMin: MIN_INTERVAL_MS,
@@ -26,7 +32,11 @@ function limits(platform: NodeJS.Platform) {
   } as const;
 }
 
-/** Section names of this platform, as in the status bar and the gear tooltip (sections.ts). */
+/**
+ * Section names of this platform, as in the status bar and the gear tooltip (sections.ts).
+ *
+ * @param platform - Host platform ('darwin' names the 'freq' section 'System load').
+ */
 function sectionNames(platform: NodeJS.Platform): Record<SectionId, string> {
   const names = {} as Record<SectionId, string>;
   for (const section of SECTIONS) {
@@ -35,7 +45,11 @@ function sectionNames(platform: NodeJS.Platform): Record<SectionId, string> {
   return names;
 }
 
-/** Section names inside a sentence: 'Temperature' -> 'temperature', 'CPU usage' unchanged. */
+/**
+ * Section names inside a sentence: 'Temperature' -> 'temperature', 'CPU usage' unchanged.
+ *
+ * @param platform - Host platform.
+ */
 function textNames(platform: NodeJS.Platform): Record<SectionId, string> {
   const names = sectionNames(platform);
   for (const section of SECTIONS) {
@@ -56,24 +70,46 @@ const DISK_FORMAT_NAMES: Readonly<Record<DiskSpaceFormat, string>> = {
   UsedOutOfTotal: 'Used / total',
 };
 
-/** Buttons of a segmented control, one per option (option lists: types.ts). */
+/**
+ * Buttons of a segmented control, one per option (option lists: types.ts).
+ *
+ * @param options - Option values, sent to the extension as they are.
+ * @param names - Display names for the options whose value is not shown as is.
+ * @returns HTML of the buttons.
+ */
 function buttons<T extends string>(options: readonly T[], names?: Readonly<Record<T, string>>): string {
   return options.map((o) => `<button type="button" data-value="${o}">${names?.[o] ?? o}</button>`).join('');
 }
 
-/** Options of a select, one per option (option lists: types.ts). */
+/**
+ * Options of a select, one per option (option lists: types.ts).
+ *
+ * @param options - Option values, sent to the extension as they are.
+ * @param names - Display names for the options whose value is not shown as is.
+ * @returns HTML of the options.
+ */
 function selectOptions<T extends string>(options: readonly T[], names?: Readonly<Record<T, string>>): string {
   return options.map((o) => `<option value="${o}">${names?.[o] ?? o}</option>`).join('');
 }
 
-/** Marks a row or section for one platform: hidden on the others. */
+/**
+ * Marks a row or section for one platform: hidden on the others.
+ *
+ * @param target - Platform the element is for.
+ * @param platform - Host platform.
+ * @returns HTML attributes to put on the element.
+ */
 function onlyOn(target: NodeJS.Platform, platform: NodeJS.Platform): string {
   return platform === target ? `data-platform="${target}"` : `data-platform="${target}" hidden`;
 }
 
 /**
- * 'temperature 1000 ms, battery 300 ms and CPU frequency 400 ms' for the texts: the sections whose
- * measured minimum is above the absolute one (the only ones the unlock affects).
+ * The sections whose measured minimum is above the absolute one (the only ones the unlock affects), for the
+ * texts: 'temperature 8400 ms' on macOS, 'temperature 600 ms' on Linux (MEASURED_MIN_STATUS_BAR_MS in
+ * config.ts); with several, 'a 1000 ms, b 500 ms and c 300 ms'.
+ *
+ * @param platform - Host platform whose measured minimums apply.
+ * @returns The list, or an empty string when no section is above the absolute minimum.
  */
 function lockedList(platform: NodeJS.Platform): string {
   const min = measuredMinimums(platform);
@@ -82,7 +118,11 @@ function lockedList(platform: NodeJS.Platform): string {
   return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** Where the minimums of a platform come from, and what makes the most expensive one expensive. */
+/**
+ * Where the minimums of a platform come from, and what makes the most expensive one expensive.
+ *
+ * @param platform - Host platform.
+ */
 function measuredOn(platform: NodeJS.Platform): string {
   switch (platform) {
     case 'darwin':
@@ -97,7 +137,11 @@ function measuredOn(platform: NodeJS.Platform): string {
   }
 }
 
-/** '3600000' -> '1 h', '2000' -> '2000 ms': compact labels for the explanatory texts. */
+/**
+ * '3600000' -> '1 h', '2000' -> '2000 ms': compact labels for the explanatory texts.
+ *
+ * @param ms - Interval in milliseconds.
+ */
 function label(ms: number): string {
   return ms >= 3_600_000 && ms % 3_600_000 === 0 ? `${ms / 3_600_000} h` : `${ms} ms`;
 }
@@ -110,8 +154,11 @@ function label(ms: number): string {
  * The embedded script never builds HTML from data: labels are static and values are applied
  * through DOM properties.
  *
+ * @param nonce - Random value allowing the inline style and script in the Content-Security-Policy (new at every load).
+ * @param cspSource - Webview CSP source (`webview.cspSource`), allowed for styles.
  * @param platform - Host platform: its measured minimums are shown and enforced in the panel, its section
  *   names are used and the rows of the other platforms are hidden.
+ * @returns The full HTML document.
  */
 export function renderSettingsHtml(nonce: string, cspSource: string, platform: NodeJS.Platform): string {
   const LIMITS = limits(platform);

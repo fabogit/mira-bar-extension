@@ -248,10 +248,15 @@ export function truncatePath(path: string, maxLength: number): string {
  * Definition of a column for dynamic ASCII table generation.
  */
 export interface ColumnDef {
+  /** Column title: also the minimum width of the column. */
   header: string;
+  /** Alignment of the header and the cells (default: 'left'). */
   align?: 'left' | 'right';
+  /** Minimum width in characters (the column is padded to it). */
   minWidth?: number;
+  /** Maximum width in characters: longer cells and header are truncated (see fitCell). */
   maxWidth?: number;
+  /** Truncate the cells as filesystem paths (keeping the trailing segments) instead of with '...'. */
   truncatePath?: boolean;
 }
 

@@ -26,3 +26,7 @@ Apple Silicon temperatures come from `IOHIDEventSystemClient`: 24 SoC die sensor
 - The Extension Host thread never waits for the sensors after the first reading.
 - Phase 1.2 measured the full cost of a pass across the system: **40.4 ms of CPU** (the HID server works for each sensor), against ~1 ms on our worker. That figure drives the temperature minimum (ADR-0010).
 - Follow-up (not done): read fewer sensors per pass to lower that cost; needs a measurement of the accuracy trade-off.
+
+## Update (2026-12-08, 1.3.1)
+
+The 1 ms mentioned in the context was the latency target of Phase 1.1. Since 1.3.0 the budget has one definition (docs/ROADMAP.md): the extension stays below 0.5% of one core, and a read takes at most 250 µs of extension host thread time at 200 ms polling (#5).

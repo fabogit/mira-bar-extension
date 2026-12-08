@@ -85,3 +85,7 @@ The first run had a disturbance during its 200 ms phase, visible on every source
 - Process CPU of the battery rises from ~0.3 ms to ~0.6-0.9 ms per read with the refresh (a second wake-up and the pool thread): at the 10 s default ~0.006% of one core more, against a budget of 0.5%. `bench:linux` estimates 0.11-0.12% of one core for the whole extension at the defaults.
 - The descriptors of a removed device are closed on the next failed read or rescan, and all of them when the monitor is disposed.
 - `bench:linux` measures both ways of reading the battery with the cache expired (step 5), and `test:linux-sysfs` covers the descriptors (current value at each read, retry, deferred close during a refresh, cpufreq per policy, rescans).
+
+## Update (2026-12-08, 1.3.1)
+
+The descriptor tests are `test/unit/linux-sysfs.test.ts` (`pnpm test`; the script `test:linux-sysfs` no longer exists). Since #63 a descriptor is closed exactly once, even when a close and a reopen happen during a refresh. Since #64 a CPU sensor is opened by its canonical path with an identity check (hwmon `name`, thermal zone `type`) and searched again after 3 failed reads, and the batteries are scanned again every minute, in full only when the links of `/sys/class/power_supply` changed.

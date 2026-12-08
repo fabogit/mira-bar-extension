@@ -32,6 +32,7 @@ export interface Rendered {
 
 /** Inputs shared by the renderers. */
 export interface RenderContext {
+  /** Configuration in effect: units, formats, layouts. */
   config: MiraBarConfig;
   /** Time of the reading shown, already formatted (e.g. '16:15:27' or '16:15:27.4'). */
   updatedAt: string;
@@ -81,7 +82,14 @@ function splitColumns<T>(items: T[]): [T[], T[]] {
   return [items.slice(0, mid), items.slice(mid)];
 }
 
-/** CPU usage: overall percentage; tooltip with cluster summary and per-core breakdown. */
+/**
+ * CPU usage: overall percentage; tooltip with cluster summary and per-core breakdown.
+ *
+ * @param cpu - Reading to render.
+ * @param ctx - Configuration, time of the reading and CPU topology.
+ * @param withTooltip - Build the tooltip too (otherwise `tooltip` is null).
+ * @returns Status bar text and, when requested, tooltip Markdown.
+ */
 export function renderCpu(cpu: CpuUsageInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   const text = `$(pulse) ${padNum(cpu.overallPercent.toFixed(2), 5)}%`;
   if (!withTooltip) {
@@ -159,7 +167,14 @@ export function renderCpu(cpu: CpuUsageInfo, ctx: RenderContext, withTooltip: bo
   return { text, tooltip: lines.join('\n') };
 }
 
-/** System load average (macOS) or CPU frequency (Linux). */
+/**
+ * System load average (macOS) or CPU frequency (Linux), by the kind of the reading.
+ *
+ * @param info - Reading to render.
+ * @param ctx - Configuration (load format, frequency unit) and time of the reading.
+ * @param withTooltip - Build the tooltip too (otherwise `tooltip` is null).
+ * @returns Status bar text and, when requested, tooltip Markdown.
+ */
 export function renderFreqOrLoad(info: FreqOrLoadInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   const config = ctx.config;
   if (info.kind === 'load') {
@@ -229,7 +244,15 @@ export function renderFreqOrLoad(info: FreqOrLoadInfo, ctx: RenderContext, withT
   return { text, tooltip: lines.join('\n') };
 }
 
-/** Temperature: SoC die average/peak, NAND and battery cell on macOS; CPU package and component sensors on Linux. */
+/**
+ * Temperature: SoC die average/peak, NAND and battery cell on macOS; CPU package and component sensors on Linux.
+ * A reading with `peakCelsius` is rendered as macOS, any other as Linux.
+ *
+ * @param temp - Reading to render.
+ * @param ctx - Configuration and time of the reading (the time the sensors were read, not of the read).
+ * @param withTooltip - Build the tooltip too (otherwise `tooltip` is null).
+ * @returns Status bar text and, when requested, tooltip Markdown.
+ */
 export function renderTemp(temp: TemperatureInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   const text = `$(flame) ${padNum(temp.tempCelsius.toFixed(2), 5)} C`;
   if (!withTooltip) {
@@ -289,7 +312,14 @@ export function renderTemp(temp: TemperatureInfo, ctx: RenderContext, withToolti
   return { text, tooltip };
 }
 
-/** Memory and swap, with memory pressure and RAM breakdown on macOS. */
+/**
+ * Memory and swap, with memory pressure and RAM breakdown on macOS.
+ *
+ * @param mem - Reading to render.
+ * @param ctx - Configuration (memory unit) and time of the reading.
+ * @param withTooltip - Build the tooltip too (otherwise `tooltip` is null).
+ * @returns Status bar text and, when requested, tooltip Markdown.
+ */
 export function renderMemory(mem: MemoryInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   const config = ctx.config;
   const divisor = UNIT_DIVISORS[config.memUnit];
@@ -344,7 +374,14 @@ export function renderMemory(mem: MemoryInfo, ctx: RenderContext, withTooltip: b
   return { text, tooltip: lines.join('\n') };
 }
 
-/** Battery: charge, power state and time remaining; capacities and cycles when available. */
+/**
+ * Battery: charge, power state and time remaining; capacities and cycles when available.
+ *
+ * @param bat - Reading to render.
+ * @param ctx - Time of the reading.
+ * @param withTooltip - Build the tooltip too (otherwise `tooltip` is null).
+ * @returns Status bar text and, when requested, tooltip Markdown.
+ */
 export function renderBattery(bat: BatteryInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   let icon = '$(plug)';
   if (bat.isCharging) {
@@ -391,7 +428,11 @@ export function renderBattery(bat: BatteryInfo, ctx: RenderContext, withTooltip:
   return { text, tooltip };
 }
 
-/** Last path segment of a mount point, for compact multi-disk texts (sanitized: a path can come from a workspace). */
+/**
+ * Last path segment of a mount point, for compact multi-disk texts (sanitized: a path can come from a workspace).
+ *
+ * @param mountPath - Mount point path.
+ */
 function shortDiskName(mountPath: string): string {
   if (mountPath === '/' || mountPath === '') {
     return '/';
@@ -401,7 +442,14 @@ function shortDiskName(mountPath: string): string {
   return sanitizeStatusText(parts[parts.length - 1] ?? mountPath);
 }
 
-/** Disk space of one or more mount points (non-empty list). */
+/**
+ * Disk space of one or more mount points.
+ *
+ * @param disks - Readings to render (non-empty: the caller hides the widget when there are none).
+ * @param ctx - Configuration (disk format, multi-disk display) and time of the reading.
+ * @param withTooltip - Build the tooltip too (otherwise `tooltip` is null).
+ * @returns Status bar text and, when requested, tooltip Markdown.
+ */
 export function renderDisk(disks: DiskDriveInfo[], ctx: RenderContext, withTooltip: boolean): Rendered {
   const config = ctx.config;
   const metric = (d: DiskDriveInfo): string => {
