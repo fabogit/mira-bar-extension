@@ -74,7 +74,7 @@ To maintain the strict **zero-subprocess** guarantee on macOS, all metrics are q
   * 24 SoC die thermal sensors (SoC Die Average, SoC Die Peak).
   * NAND Flash SSD thermal sensor.
   * Battery cell temperature sensor.
-* **Cost & Background Sampler**: one pass costs ~16-18 ms on an M4, evenly spread (~0.6 ms of IPC per sensor, measured with `native/darwin/tools/hid_bench.cc`). The client and the classified sensor list are cached, and a native worker thread (`ThermalSampler`) performs the passes. `getDieTemperature(maxAgeMs)` returns the latest reading in ~2 µs and wakes the worker when it is older than `maxAgeMs`; only the very first call waits for a reading. The worker is joined when the addon is unloaded.
+* **Cost & Background Sampler**: one pass takes ~16-19 ms of wall time on an M4, evenly spread (~0.6 ms of IPC per sensor, measured with `native/darwin/tools/hid_bench.cc`) and costs 40.4 ms of CPU across the system, most of it in the HID event server (ARCHITECTURE, "macOS"). The client and the classified sensor list are cached, and a native worker thread (`ThermalSampler`) performs the passes. `getDieTemperature(maxAgeMs)` returns the latest reading in ~2 µs and wakes the worker when it is older than `maxAgeMs`; `maxAgeMs` is required. Only the first call with `maxAgeMs > 0` waits for a reading, for at most 250 ms; a call with `0` (what `requestTempRefresh` makes) never waits. The worker is joined when the addon is unloaded.
 * **Freshness**: the monitor requests the pass 100 ms before each temperature read (`requestTempRefresh`, i.e. `getDieTemperature(0)`), so the read shows a reading taken just before it. Each reading reports `sampleSeq`, `ageMs` (the tooltip shows the time of the pass) and the cost of its pass (`passWallMs`, `passCpuMs`), used by `test/bench-darwin.mjs`.
 
 ---
@@ -84,7 +84,9 @@ To maintain the strict **zero-subprocess** guarantee on macOS, all metrics are q
 ```
 mira-bar-extension/
 ├── src/
-│   ├── extension.ts               # Activation, commands, settings listener
+│   ├── extension.ts               # Activation, settings listener, output channel
+│   ├── commands.ts                # Command IDs (single source of truth)
+│   ├── clock.ts                   # Monotonic clock of the scheduler
 │   ├── monitor.ts                 # StatusBarMonitor: widgets and per-section scheduler
 │   ├── sections.ts                # Status bar text and tooltip of each section (pure renderers)
 │   ├── format.ts                  # Formatting helpers (bars, ASCII tables, durations)
@@ -95,9 +97,9 @@ mira-bar-extension/
 │   │   ├── panel.ts               # Settings webview panel (singleton)
 │   │   └── panel_html.ts          # Panel markup, CSP and client script
 │   ├── platform/
-│   │   ├── factory.ts             # Instantiates Linux vs. Darwin providers dynamically
+│   │   ├── factory.ts             # createPlatformProvider(log): Darwin or Linux provider
 │   │   ├── interface.ts           # Universal TelemetryPlatformProvider interface
-│   │   ├── linux/                 # Zero-subprocess /proc and /sys synchronous providers
+│   │   ├── linux/                 # /proc and /sys providers (no addon)
 │   │   └── darwin/                # macOS N-API Native Bridge
 │   │       ├── native_loader.ts   # N-API loader (extension-relative paths only)
 │   │       └── darwin_provider.ts # TelemetryPlatformProvider implementation
@@ -106,20 +108,20 @@ mira-bar-extension/
 ├── native/
 │   └── darwin/
 │       ├── compile.sh             # Direct Clang compilation script (DEBUG=1: ASan)
-│       ├── binding.gyp            # node-gyp alternative with the same flags
 │       ├── src/
-│       │   └── addon.cc           # N-API module: RAII wrappers, thermal sampler, battery snapshot
+│       │   ├── addon.cc           # N-API module: RAII wrappers, thermal sampler, battery snapshot
+│       │   └── iohid.h            # IOHID declarations shared with hid_bench.cc
 │       └── tools/
 │           └── hid_bench.cc       # Standalone thermal sensor cost benchmark
 ├── test/
-│   ├── smoke-darwin.mjs           # Native assertions on macOS
+│   ├── unit/                      # Portable tests (pnpm test): darwin provider against a fake addon, renderers, settings
+│   ├── host/                      # Tests on this machine (pnpm run test:host): smoke-darwin, integration, extension
+│   ├── soak/                      # Heap growth over time (pnpm run test:soak)
+│   ├── harness/                   # Test runner, vscode mock, bundle loader
 │   ├── leak-darwin.mjs            # Native leak & cost probe (µs/call, RSS, Mach ports)
 │   ├── bench-darwin.mjs           # Cost per read and refresh period of each source (refresh minimums)
 │   ├── bench-extension.mjs        # Extension CPU per configuration and per section
-│   ├── extension.test.mjs         # Extension behaviour outside VS Code
-│   ├── harness/                   # Stand-in vscode module and bundle loader
-│   ├── smoke-linux.ts             # Linux smoke test
-│   └── integration.ts             # Cross-platform provider integration test
+│   └── verify-macos.sh            # Every check in order, with a Markdown report in docs/verification/
 └── package.json
 ```
 
@@ -148,15 +150,15 @@ Compilation details:
 
 1. **Native Telemetry Smoke Test**:
    ```bash
-   pnpm run test:darwin
+   pnpm run test:host
    ```
-   Validates P/E core topology, Mach tick deltas, Mach 64-bit VM page stats, IOKit `AppleSmartBattery` health/nominal capacity, and IOHID die temperatures with strict runtime assertions.
+   Runs `test/host/smoke-darwin.test.mjs` among the host tests. It validates P/E core topology, Mach tick deltas, Mach 64-bit VM page stats, IOKit `AppleSmartBattery` health/nominal capacity, and IOHID die temperatures with strict runtime assertions.
 
-2. **Cross-Platform Integration Test**:
+2. **Provider and extension tests**:
    ```bash
-   pnpm run test:integration
+   pnpm test    # test/unit, any OS: the darwin provider against a fake addon
    ```
-   Exercises `createPlatformProvider()` on Darwin, validating cold-start Tick 0 instantaneous sampling, system load average calculations and non-blocking `statfs` filesystem checks.
+   `test/host/integration.test.ts` exercises `createPlatformProvider(log)` on the Mac, validating cold-start sampling, system load average calculations and non-blocking `statfs` filesystem checks.
 
 3. **Native Leak & Cost Probe**:
    ```bash
@@ -192,8 +194,8 @@ Output: `mirabar-darwin-arm64-<version>.vsix`. `vscode:prepublish` rebuilds the 
 
 * **100% Monospace ASCII Box-Drawing Tables**:
   Replaces proportional Markdown tables with deterministic monospace tables (`┌─┬─┐`, `│ │ │`, `├─┼─┤`, `└─┴─┘`) in hover popups across all 6 widgets (CPU, System Load, Thermals, Memory, Storage, Battery).
-* **Cold-Start (Tick 0) Synchronization**:
-  Pre-samples Mach processor ticks in the `DarwinTelemetryProvider` constructor, ensuring that hover popups display valid core percentages and hardware topologies on first hover without waiting for an interval tick.
+* **Cold-Start Synchronization**:
+  Pre-samples Mach processor ticks in the `DarwinTelemetryProvider` constructor, ensuring that hover popups display valid core percentages and hardware topologies on first hover without waiting for an interval.
 * **Semantic Battery Iconography**:
   Dynamically maps power state to `$(zap) %` (actively charging), `🔋 %` (discharging on battery), and `$(plug) %` (connected to AC power at full capacity).
 * **Tooltip Footers**:

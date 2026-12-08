@@ -4,15 +4,15 @@
 
 > The reasons behind these designs, with the measurements and rejected alternatives, are in the ADRs: [`docs/adr/`](adr/README.md).
 
-**MiraBar** is an ultra-lightweight, cross-platform (Linux & macOS Apple Silicon) extension for VS Code and Antigravity-IDE designed to replace legacy system monitoring extensions that rely on heavy subprocess spawning (e.g. `systeminformation` spawning `ps`, `df`, `free`, or `powermetrics`).
+**MiraBar** is a system monitor for the status bar of VS Code and Antigravity-IDE, on Linux (`linux-x64`) and macOS Apple Silicon (`darwin-arm64`). It reads the system directly instead of starting `ps`, `df`, `free` or `powermetrics` like the extensions built on `systeminformation`, so that its cost stays small and measurable. It needs VS Code 1.123 or later; the extension host runs it on Node 24.
 
 ## Zero Subprocess Dual-Platform Architecture
 
 Traditional Node.js system monitor extensions execute shell subprocesses every 1–2 seconds. On Linux and macOS, this causes constant process forks, context switches, thread pool starvation, and prevents CPU cores from entering deeper C-states (increasing power consumption and battery drain).
 
-MiraBar enforces a strict **Zero-Subprocess Invariant** on all supported platforms:
-- **Linux (`linux-x64`)**: Direct synchronous file descriptor reads from the virtual in-memory filesystems (`/proc` and `/sys`).
-- **macOS Apple Silicon (`darwin-arm64`)**: Direct synchronous C/C++ kernel API calls via a standalone Node-API native addon (`darwin_telemetry.node`) compiled with Apple Clang, linking Mach, IOKit, and CoreFoundation.
+MiraBar never starts a subprocess, on any platform:
+- **Linux (`linux-x64`)**: reads of the virtual in-memory filesystems (`/proc` and `/sys`), synchronous on the extension host thread, except the component temperature pass (libuv pool, ADR-0016), the ACPI battery refresh (ADR-0017) and `statfs` (async).
+- **macOS Apple Silicon (`darwin-arm64`)**: kernel API calls, synchronous except the temperature (a native background thread, ADR-0003) and `statfs` (async), via a standalone Node-API native addon (`darwin_telemetry.node`) compiled with Apple Clang, linking Mach, IOKit, and CoreFoundation.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -32,7 +32,7 @@ MiraBar enforces a strict **Zero-Subprocess Invariant** on all supported platfor
 ### 1. CPU Load & Topology
 - **Linux**: Reads `/proc/stat` delta counters across logical cores. Handles `iowait` as idle to avoid false I/O spikes. The constructor primes the counters (as on Darwin), so the first read already has the core count and, after ~50 ms, a real delta; reads closer than 5 jiffies per core return the previous result and keep the baseline.
 - **Darwin (Apple Silicon)**: Calls `host_processor_info(PROCESSOR_CPU_LOAD_INFO)` via Mach host APIs to retrieve user, system, idle, and nice ticks per core.
-  - **Cold-Start Pre-Sampling (Tick 0)**: Pre-samples CPU ticks during provider instantiation so that the first hover immediately displays valid per-core metrics rather than waiting for an arbitrary polling cycle.
+  - **Cold-Start Pre-Sampling**: Pre-samples CPU ticks during provider instantiation so that the first hover immediately displays valid per-core metrics rather than waiting for an arbitrary polling cycle.
   - **Asymmetric Topology**: Discovers Performance (P) and Efficiency (E) core clusters via `sysctlbyname("hw.perflevel0.logicalcpu")` and `sysctlbyname("hw.perflevel1.logicalcpu")`.
 
 ### 2. Clock Frequencies & System Load
@@ -42,11 +42,10 @@ MiraBar enforces a strict **Zero-Subprocess Invariant** on all supported platfor
   Toggleable between normalized percentage (`34.4% L`) and POSIX queue depth (`3.44 L`).
 
 ### 3. Hardware Thermal Discovery
-- **Linux (`/sys/class/hwmon/`)**: One-time startup heuristic scanning AMD `k10temp`/`zenpower`, Intel `coretemp`, and ACPI thermal zones; the CPU limit is the kernel trip point (`temp*_crit`, else `temp*_max`, or the thermal zone `critical` trip), 100 °C when none is exposed.
-  - **Components** (`src/platform/linux/components.ts`): NVMe drives (`nvme`), memory modules (`spd5118`, `jc42`), wireless adapters and batteries (`power_supply/BAT*/temp`), with their `temp1_max` / `temp1_crit` limits, found by a scan every 60 s. Their reads go through the device (NVMe up to ~41 ms, DIMM ~1.5 ms over I2C, Wi-Fi ~2 ms), so they run asynchronously, one at a time, with at most one pass in flight ([ADR-0016](adr/0016-linux-component-temperatures-async.md)). SATA drives (`drivetemp`) are not read: on drives without SCT Status a reading falls back to the SMART attributes, which spun a hard disk up from standby for 9.5 s in the test, and the extension can check neither SCT support nor the standby state without root (ADR-0016). `statfs` (disk section) never wakes a drive.
-  - **Sleeping devices** (`mirabar.temperature.componentSensors`): in the default `awake` mode, a sensor is read only when no `power/runtime_status` of its device chain (recorded at scan: the PCI function and port for NVMe and Wi-Fi, the SMBus/I2C controller for DIMMs) reads `suspended` / `suspending`; otherwise its row shows *asleep*. The check is a synchronous sysfs attribute read (~25 µs per file, no device access). `always` reads every sensor; `off` skips the scan and the reads (CPU row only). Applied live through the optional `setComponentSensors` provider method (no-op on macOS).
+- **Linux (`/sys/class/hwmon/`)**: Heuristic scan, at startup and again every 60 s while no sensor is found or a fallback sensor is in use (and after 3 failed reads: [ADR-0017](adr/0017-linux-sysfs-reads-kept-open-battery-refresh.md), #64), of AMD `k10temp`/`zenpower`, Intel `coretemp`, and ACPI thermal zones; the CPU limit is the kernel trip point (`temp*_crit`, else `temp*_max`, or the thermal zone `critical` trip), 100 °C when none is exposed.
+  - **Components** (`src/platform/linux/components.ts`): NVMe drives, memory modules (`spd5118`, `jc42`), wireless adapters and batteries, with their limits, found by a scan every 60 s. Their reads go through the device and take milliseconds, so they run asynchronously, one at a time, off the extension host thread. SATA drives (`drivetemp`) are not read. The reasons, the measurements and the sleeping-device check behind `mirabar.temperature.componentSensors` (`awake`, `always`, `off`) are in [ADR-0016](adr/0016-linux-component-temperatures-async.md). `statfs` (disk section) never wakes a drive.
 - **Darwin Apple Silicon (`IOHIDEventSystemClient`)**: Unprivileged kernel HID event tap matching `PrimaryUsagePage = 0xff00` and `PrimaryUsage = 0x5`. Samples 24 on-die SoC sensors (reporting both average and peak die temperatures), NAND SSD controller temperature, and battery cell temperature without root permissions.
-  - **Background sampler**: one pass costs ~16-18 ms on an M4 (~0.6 ms of IPC per sensor), so a native worker thread (`ThermalSampler`) performs the reads. `getDieTemperature(maxAgeMs)` returns the latest reading in ~2 µs and wakes the worker when the reading is older than `maxAgeMs`; the extension host thread never waits for the sensors after the first reading. Each reading carries `sampleSeq` (changes with every pass), `ageMs`, and the cost of its pass (`passWallMs`, `passCpuMs`).
+  - **Background sampler**: one pass takes ~16-19 ms of wall time on an M4 (~0.6 ms of IPC per sensor), so a native worker thread (`ThermalSampler`) performs the reads. `getDieTemperature(maxAgeMs)` returns the latest reading in ~2 µs and wakes the worker when the reading is older than `maxAgeMs`; the extension host thread never waits for the sensors after the first reading. Each reading carries `sampleSeq` (changes with every pass), `ageMs`, and the cost of its pass (`passWallMs`, `passCpuMs`).
 
 ### 4. Memory & Virtual Memory Subsystem
 - **Linux (`/proc/meminfo`)**: Single-pass line scan extracting `MemTotal`, `MemAvailable`, `SwapTotal`, `SwapFree`.
@@ -54,7 +53,7 @@ MiraBar enforces a strict **Zero-Subprocess Invariant** on all supported platfor
   - **Memory pressure**: `100 - kern.memorystatus_level` as a percentage, and `kern.memorystatus_vm_pressure_level` (1 Normal, 2 Warning, 4 Critical) as the label, the same signals Activity Monitor uses. `vm.memory_pressure` is not a percentage and is no longer read.
 
 ### 5. Battery Telemetry & State Discovery
-- **Linux**: Scans `/sys/class/power_supply/BAT*` once for the files each battery exposes, then reads only those: charge percentage, `status`, `charge_full_design`/`energy_full_design`, and `cycle_count`.
+- **Linux**: Scans `/sys/class/power_supply/BAT*` for the files each battery exposes, then reads only those: charge percentage, `status`, the design and full capacities (`charge_*` in mAh or `energy_*` in mWh, whichever the driver offers), the current charge and `cycle_count`. The scan is repeated every 60 s, but in full only when the links of `power_supply` changed (#64).
   - **Reads**: the files stay open between samples and are read again from offset 0 (ADR-0017). ACPI batteries: the driver caches the state for 1 s, after which the first read queries the embedded controller (~250 µs); from a 1 s battery interval the monitor has the provider read `capacity` on the libuv pool 100 ms before the sample, so the sample is served from the cache.
   - **State**: the kernel `status` string (`Charging`, `Discharging`, `Not charging`, `Full`, `Unknown`); with several batteries the first of Charging, Discharging, Not charging, Full wins.
   - **Time remaining** (`Charging` and `Discharging` only): the driver's `time_to_empty_now` / `time_to_full_now` (seconds, single battery), else `energy_now` (or `energy_full - energy_now` when charging) over `power_now`, else the same with `charge_*` over `current_now` (absolute value: some drivers sign it), summed over batteries. Estimates above 48 h are discarded; discharging without an estimate (rate 0 or missing, e.g. right after unplugging) reports -1, shown as "Estimating..." as on macOS. `power_now` / `current_now` are refreshed by most drivers every few seconds.
@@ -62,7 +61,7 @@ MiraBar enforces a strict **Zero-Subprocess Invariant** on all supported platfor
   - `IOPowerSources` on every battery sample: percentage, charging state, time remaining (the internal battery is preferred over UPS devices).
   - `AppleSmartBattery` registry snapshot at most every 30 s (capacities change slowly). Recent macOS releases publish the mAh values only inside the `BatteryData` sub-dictionary (`DesignCapacity`, `NominalChargeCapacity`, `FullChargeCapacity`, `RemainingCapacity`), while the top-level `MaxCapacity` / `CurrentCapacity` are percentages; older releases expose `AppleRawMaxCapacity` / `AppleRawCurrentCapacity`, still used when present. `CycleCount` is read from either level.
   - **Nominal vs Design**: $\min(100, \frac{\text{NominalChargeCapacity}}{\text{DesignCapacity}} \times 100)$ (falls back to the full-charge capacity). macOS "Maximum Capacity" uses an internal calculation that apps cannot read, so the tooltip does not call this figure "Battery Health".
-- **Desktop Auto-Disable**: On desktop workstations without battery hardware, the provider permanently disables itself at startup with zero subsequent runtime overhead.
+- **No battery**: on a computer without one the battery section is not shown and costs nothing per read. The check is repeated every 60 s, so a battery that appears later (a driver loaded after startup, a battery inserted) is picked up: macOS asks `IOPowerSources` again, Linux scans `/sys/class/power_supply` again (a full scan only when the links of the class changed, #64).
 - **Status Bar Iconography**: Dynamic iconography displaying `$(zap) %` when charging, `🔋 %` when discharging, and `$(plug) %` when connected to AC power at full capacity.
 
 ### 6. Storage & Multi-Disk Architecture
@@ -98,14 +97,14 @@ There is no global tick. `StatusBarMonitor` (`src/monitor.ts`) keeps, per sectio
  time ──────────────────────────────────────────────────────────────────►
  cpu   (2 s)   ●───────────●───────────●───────────●───────────●
  mem   (2 s)   ●───────────●───────────●───────────●───────────●
- temp  (5 s)   ●──────────────────────────────○●────────────────
+ temp (10 s)   ●──────────────────────────────○●────────────────
  disk (10 s)   ●··········(statfs off the event loop turn)·······
  timer         ▲           ▲           ▲      ▲▲   ▲           ▲
                one wake-up per distinct deadline (○ = temperature pass requested ahead)
 ```
 
-- **Temperature (macOS)**: a sensor pass takes ~16-18 ms on the native worker thread, so the monitor asks for it 100 ms before the read (`requestTempRefresh`); the read then shows a reading taken just before it, without waiting and with one pass per interval.
-- **Temperature (Linux)**: the CPU sensor is read at the read (~36 µs); `requestTempRefresh` starts the asynchronous pass over the component sensors 100 ms before it (none with `mirabar.temperature.componentSensors` set to `off`), and the read merges the latest completed pass.
+- **Temperature (macOS)**: a sensor pass takes ~16-19 ms of wall time on the native worker thread, so the monitor asks for it 100 ms before the read (`requestTempRefresh`); the read then shows a reading taken just before it, without waiting and with one pass per interval.
+- **Temperature (Linux)**: the CPU sensor is read at the read (~27 µs of thread time at 200 ms, ~9 µs back to back: see the Linux table); `requestTempRefresh` starts the asynchronous pass over the component sensors 100 ms before it (none with `mirabar.temperature.componentSensors` set to `off`), and the read merges the latest completed pass.
 - **Disk**: `statfs` is started without awaiting it and the widget is rendered when the result arrives. A call hung on a dead network mount leaves the other sections running; no new request for the same paths starts until it returns, a change of `mirabar.disk.drives` starts one at once and drops the stale result, and at most two requests are in flight (each hung `statfs` holds one of the 4 libuv pool threads shared by the extension host).
 - **Configuration changes** are debounced (100 ms), so dragging a slider in the settings panel applies once.
 
@@ -117,7 +116,7 @@ The measured minimums (`MEASURED_MIN_STATUS_BAR_MS` in `src/config.ts`, one set 
 
 $$\text{minimum}_s = \max\left(200\ \text{ms},\ \frac{\text{source CPU per read}_s + \text{extension CPU per read}_s}{0.005}\right)$$
 
-The budget is not split six ways because the costs are very uneven: temperature costs about 90 times more per read than any other section, so an equal split would push its minimum to ~50 s while leaving the others' shares unused. With the whole budget as the cap, no single section can exceed it, and the defaults (temperature 10 s, the others 2-10 s) add up to less than the budget.
+The budget is not split six ways because the costs are very uneven: on macOS temperature costs about 90 times more per read than any other section (on Linux, 2.5 to 4 times the next most expensive one: exact minimums of 321-505 ms against 128-136 ms), so an equal split would push its minimum to ~50 s while leaving the others' shares unused. With the whole budget as the cap, no single section can exceed it, and the defaults (temperature 10 s, the others 2-10 s) add up to less than the budget.
 
 - *Source CPU per read* counts the whole machine: the calling thread plus the system services that answer the request (on macOS powerd for the battery, the HID event server for temperature; on Linux the kernel). `test/bench-darwin.mjs` and `test/bench-linux.mjs` measure it from host CPU ticks (busy ticks while reading in a loop, minus the idle baseline); for temperature it includes the background pass over the sensors.
 - *Extension CPU per read* is the extension host's work for one read: waking up, sampling through the provider, rendering the text and, in the worst case (Live mode), the tooltip. `test/bench-extension.mjs` measures it with one section visible at a time.
@@ -146,7 +145,7 @@ The same bench measures how often the sources refresh (temperature sensors, batt
 
 #### Linux
 
-Measured on an AMD Ryzen 7 7840U laptop (16 threads; `k10temp`, NVMe, two `spd5118` DIMM sensors, `mt7921` Wi-Fi, ACPI battery `BAT1`, `amd-pstate-epp` cpufreq; Arch Linux, kernel 7.2, Node 24), 3 October 2026, at the machine's usual load (desktop session, load average 1.1-2.0). Three runs of `bench:linux` and two of `bench:extension`; ranges are across the runs, and each minimum comes from the run with the highest cost:
+Measured on the Framework 13 laptop, Ryzen 7 7840U (16 threads; `k10temp`, NVMe, two `spd5118` DIMM sensors, `mt7921` Wi-Fi, ACPI battery `BAT1`, `amd-pstate-epp` cpufreq; Arch Linux, kernel 7.2, Node 24), 3 October 2026, at the machine's usual load (desktop session, load average 1.1-2.0). Three runs of `bench:linux` and two of `bench:extension`; ranges are across the runs, and each minimum comes from the run with the highest cost:
 
 | Section | Source | Thread, per read (median / p95 at 200 ms) | Source CPU per read | Extension CPU per read | Exact | Minimum | Default |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -173,15 +172,15 @@ Measured on an AMD Ryzen 7 7840U laptop (16 threads; `k10temp`, NVMe, two `spd51
 
 In VS Code (Electron/Chromium), mutating properties on a `vscode.StatusBarItem` sends IPC messages that invalidate the renderer DOM node. Unconditional reassignments or redundant `item.show()` invocations destroy active `HoverWidget` popups, causing noticeable flickering or sudden closing while hovering.
 
-MiraBar enforces two UI stability invariants:
+These rules keep the interface stable:
 
 1. **Content Diffing**:
    - `item.text` is written only if `item.text !== nextText`.
    - `item.tooltip` is written only if `(item.tooltip as vscode.MarkdownString)?.value !== nextMarkdown`.
 2. **Idempotent Show/Hide**:
-   - `item.show()` is invoked strictly upon creation or when transitioning from hidden to visible. It is never called unconditionally during regular polling ticks.
+   - `item.show()` is invoked strictly upon creation or when transitioning from hidden to visible. It is never called unconditionally during a regular read.
 3. **Fixed-Width Figure Space (`\u2007`)**:
-   - Numeric percentages and values are padded with Unicode Figure Space (U+2007), which has the exact width of a digit in tabular numbers. This completely prevents horizontal status bar jitter as values fluctuate between single, double, and triple digits.
+   - Numeric percentages and values are padded with Unicode Figure Space (U+2007), which has the exact width of a digit in tabular numbers. This prevents horizontal status bar jitter as values fluctuate between single, double, and triple digits.
 4. **Dual Tooltip Modes (`Static` vs `Live`)**:
    - VS Code exposes no hover event, so tooltips are rebuilt ahead of time and a hover shows the last version.
    - **`Static` (Default)**: tooltips are rebuilt on click and, with `mirabar.tooltip.autoRefresh` (default on), every `mirabar.tooltipMs` of their section, so they change rarely while the status bar text keeps updating.
@@ -189,10 +188,10 @@ MiraBar enforces two UI stability invariants:
    - Every tooltip ends with the time of its reading (tenths of a second below 1000 ms) and links to *Settings* and *Refresh* (see "Refresh Model").
    - Switchable via `mirabar.toggleTooltipMode` / `mirabar.toggleTooltipAutoRefresh` or from the gear widget's tooltip.
 5. **Unified Monospace ASCII Table Engine (`renderDynamicAsciiTable`)**:
-   - Standard GitHub-Flavored Markdown tables rendered in VS Code hover popups rely on proportional system fonts and browser table layout algorithms, frequently causing misaligned columns, awkward line wraps, or excessive horizontal expansion.
-   - MiraBar replaces all HTML/Markdown tables with a 100% deterministic ASCII box-drawing engine (`┌─┬─┐`, `│ │ │`, `├─┼─┤`, `└─┴─┘`) rendered inside fenced `text` blocks.
-   - Dynamically calculates maximum column widths, enforces numeric right-alignment and textual left-alignment, and ensures pixel-perfect column alignment across all VS Code themes.
-   - Standardized across all 6 subsystems: CPU per-core breakdown, System Load / Frequency, Thermal die matrix, Memory & Swap breakdown, Storage filesystems, and Battery health & capacity.
+   - Markdown tables in VS Code hover popups use proportional fonts and the browser's table layout, which often misaligns columns, wraps lines or widens the popup.
+   - MiraBar draws its tables with an ASCII box-drawing engine (`┌─┬─┐`, `│ │ │`, `├─┼─┤`, `└─┴─┘`) inside fenced `text` blocks, which a monospace font always aligns.
+   - It sizes each column to its widest cell, right-aligns numbers and left-aligns text, so the columns line up in every VS Code theme.
+   - Used by the tooltips of the six sections: CPU per core (Table layout), system load or frequency, temperature, memory and swap, disk, battery. Two tooltips are Markdown instead: the CPU *List* layout, and the gear widget's options table, because command links cannot live in a code block.
 6. **Settings Widget & Panel**:
    - The gear widget's tooltip holds two tables: the sections in status bar order (shown, status bar and tooltip intervals in effect, `*` where a value was raised to its measured minimum, "with bar" where the tooltip follows the status bar) and the display options with one-click toggles (a Markdown table, since command links cannot live in a code block). Clicking the gear opens a webview panel (`src/settings/`): per section a status bar interval (preset slider plus millisecond field) and a tooltip interval, with a note under a value when what applies differs from what is set; visibility, drag-and-drop order (`mirabar.order`, mapped to status bar priorities), units and disk options.
    - The panel is only a front-end: messages are validated against a whitelist (`EDITABLE_SETTINGS`) and written to the user settings, which remain the single source of truth. Values the user did not touch are never rewritten.
@@ -200,21 +199,30 @@ MiraBar enforces two UI stability invariants:
 7. **Tooltip Footer**:
    - In VS Code hover tooltips (Chromium CommonMark implementation), single line breaks within paragraphs are collapsed into one line, so the footer separates the reading time and the *Settings* / *Refresh* links with a blank line.
 8. **Code Layout**:
-   - `src/extension.ts` wires commands and settings to VS Code; `src/monitor.ts` owns the widgets and the scheduler; `src/sections.ts` renders each section's text and tooltip from one reading (pure functions); `src/format.ts` holds the formatting helpers; `src/config.ts` reads and validates the settings.
+   - `src/extension.ts` wires commands and settings to VS Code and creates the provider (`createPlatformProvider(log)` in `src/platform/factory.ts`); `src/monitor.ts` (`StatusBarMonitor`) owns the widgets and the scheduler, on the monotonic clock of `src/clock.ts`; `src/sections.ts` renders each section's text and tooltip from one reading (pure functions); `src/format.ts` holds the formatting helpers; `src/config.ts` reads and validates the settings; `src/settings/` is the settings panel; `src/platform/` holds the provider contract (`interface.ts`) and the Linux and macOS providers; `src/disk/` reads the disk space.
 9. **Modern Activation Lifecycle (`onStartupFinished`)**:
    - Replaced legacy global wildcard (`"*"`) activation with `"onStartupFinished"`.
    - Prevents the extension from contending with critical VS Code startup tasks (language server initialization, workspace scanning), achieving zero impact on editor launch time.
 
 ---
 
-## Benchmarks & Runtime Footprint
+## Footprint
 
-| Metric | Legacy (`systeminformation`) | MiraBar (Linux) | MiraBar (Darwin Apple Silicon) |
-| :--- | :--- | :--- | :--- |
-| **Subprocesses spawned / tick** | 3 to 6 (`df`, `ps`, `free`) | **0** | **0** |
-| **Telemetry mechanism** | Shell commands | `/proc` & `/sys` VFS | Mach / IOKit / IOHID Node-API |
-| **Execution time / tick** | 60 – 120 ms | **< 0.1 ms** | **< 0.15 ms** (temperature from the background sampler: ~2 µs) |
-| **Extension Host CPU usage** | ~1.5% – 3.0% | **< 0.05%** | **< 0.05%** |
-| **Runtime dependencies** | Multi-MB `node_modules` | **Zero** | **Zero** |
-| **Production bundle size** | ~1.2 MB | **~66 KB** (JS bundle, incl. settings panel) | **~66 KB** JS + native `.node` |
+A summary of the tables under "Refresh Floors" (same machines, dates and methods; the "Source" columns there say what each figure counts). The cost of a status bar update in VS Code's renderer is not included.
 
+| | Linux (Ryzen 7 7840U) | macOS (Apple M4) |
+| :--- | :--- | :--- |
+| Subprocesses | 0 | 0 |
+| Source | `/proc` and `/sys` | Mach, IOKit and IOHID through the native addon |
+| Source CPU per read, sections other than temperature | 28-289 µs | 0.5-20 µs |
+| Extension CPU per read, one section alone | 171-437 µs | 342-466 µs |
+| Source CPU per read, temperature | 1.1-1.7 ms (component pass, off the thread) | 40.4 ms across the system (26 HID sensors) |
+| Extension CPU at the defaults, six sections shown | 0.05% of one core measured, 0.10-0.11% estimated | 0.49% of one core |
+| Runtime dependencies | none | none |
+| Production bundle | about 82 KB of JavaScript, settings panel included | the same, plus the native `darwin_telemetry.node` |
+
+Reproduce with `pnpm run bench:extension`, `pnpm run bench:linux` and `pnpm run bench:darwin` (see [CONTRIBUTING.md](../CONTRIBUTING.md#measurements)).
+
+## Build & Release
+
+One bundle (`dist/extension.js`, esbuild, target Node 24) and, on macOS, one native addon (`dist/native/darwin_telemetry.node`, compiled by `native/darwin/compile.sh`) go into one VSIX per platform; the VSIX holds an explicit list of files (`.vscodeignore`). The `darwin-arm64` package is built on a macOS runner and the `linux-x64` package on a Linux runner ([ADR-0013](adr/0013-packaging-and-workflow.md)). `ci.yml` and `release.yml` call the same `build.yml`, so a release is built by the code that CI checked; a release is created only for a `vX.Y.Z` tag on `main` that matches `package.json`, and never replaces an existing one. Details and commands: [CONTRIBUTING.md](../CONTRIBUTING.md#continuous-integration-and-releases).

@@ -78,7 +78,7 @@ Set them from the settings panel or in your `settings.json`:
 | `mirabar.show.cpuusage` | `boolean` | `true` | Show CPU usage |
 | `mirabar.show.cpufreq` | `boolean` | `true` | Show CPU frequency (Linux) or system load (macOS) |
 | `mirabar.show.cputemp` | `boolean` | `true` | Show temperature |
-| `mirabar.temperature.componentSensors` | `string` | `"awake"` | Linux only: NVMe, RAM, Wi-Fi and battery temperatures in the tooltip. `"awake"`: a device that is asleep is not read (the read would wake it) and its row shows *asleep*; `"always"`: every sensor at each reading; `"off"`: CPU temperature only. An awake NVMe drive is still briefly brought out of its deepest idle state by each reading: use `"off"` if that matters on battery |
+| `mirabar.temperature.componentSensors` | `string` | `"awake"` | Linux only: NVMe, RAM, Wi-Fi and battery temperatures in the tooltip. `"awake"`: a device that is asleep is not read, so it is not woken, and its row shows *asleep*; `"always"`: every sensor at each reading; `"off"`: CPU temperature only |
 | `mirabar.show.mem` | `boolean` | `true` | Show memory |
 | `mirabar.show.battery` | `boolean` | `true` | Show the battery (never shown on a computer without one) |
 | `mirabar.show.disk` | `boolean` | `false` | Show disk space |
