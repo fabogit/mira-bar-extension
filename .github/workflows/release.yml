@@ -27,106 +27,17 @@ permissions:
   contents: read
 
 jobs:
-  build-darwin:
-    name: Build & Package Darwin (macos-26)
-    runs-on: macos-26
-    timeout-minutes: 6
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: 'pnpm'
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm run typecheck
-
-      - name: Build Extension Bundle
-        run: pnpm run build
-
-      - name: Compile Native C++ Addon (darwin-arm64)
-        run: pnpm run compile:native
-
-      - name: Unit Tests
-        run: pnpm test
-
-      - name: Host Tests (smoke, integration, extension)
-        run: pnpm run test:host
-
-      - name: Package VSIX (darwin-arm64)
-        run: pnpm run package:darwin-arm64
-
-      - name: Read Extension Version
-        id: pkg
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Darwin VSIX Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: mirabar-darwin-arm64-${{ steps.pkg.outputs.version }}
-          path: '*.vsix'
-          if-no-files-found: error
-
-  build-linux:
-    name: Build & Package Linux (ubuntu-latest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: 'pnpm'
-
-      - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm run typecheck
-
-      - name: Build Extension Bundle
-        run: pnpm run build
-
-      - name: Unit Tests
-        run: pnpm test
-
-      - name: Host Tests (smoke, integration, extension)
-        run: pnpm run test:host
-
-      - name: Package VSIX (linux-x64)
-        run: pnpm run package:linux-x64
-
-      - name: Read Extension Version
-        id: pkg
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Upload Linux VSIX Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: mirabar-linux-x64-${{ steps.pkg.outputs.version }}
-          path: '*.vsix'
-          if-no-files-found: error
+  build:
+    name: Build
+    permissions:
+      contents: read # checkout
+    uses: ./.github/workflows/build.yml
+    with:
+      upload: true
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-darwin, build-linux]
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
