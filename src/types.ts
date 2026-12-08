@@ -123,9 +123,9 @@ export interface TempSensorReading {
 }
 
 /**
- * Represents CPU temperature measurements and hardware sensor identification.
+ * A temperature reading: the CPU's, with the sensor that gave it, plus what the platform adds (NAND, battery, component sensors).
  */
-export interface CpuTempInfo {
+export interface TemperatureInfo {
   /**
    * Temperature reading in degrees Celsius (°C) (die average on multi-sensor SoC).
    */

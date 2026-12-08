@@ -20,7 +20,7 @@ import {
   type ColumnDef,
   type CoreLoad,
 } from './format.js';
-import type { BatteryInfo, CpuTempInfo, CpuUsageInfo, DiskDriveInfo, FreqOrLoadInfo, MemoryInfo } from './types.js';
+import type { BatteryInfo, CpuUsageInfo, DiskDriveInfo, FreqOrLoadInfo, MemoryInfo, TemperatureInfo } from './types.js';
 
 /** Output of a section renderer. */
 export interface Rendered {
@@ -230,7 +230,7 @@ export function renderFreqOrLoad(info: FreqOrLoadInfo, ctx: RenderContext, withT
 }
 
 /** Temperature: SoC die average/peak, NAND and battery cell on macOS; CPU package and component sensors on Linux. */
-export function renderTemp(temp: CpuTempInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
+export function renderTemp(temp: TemperatureInfo, ctx: RenderContext, withTooltip: boolean): Rendered {
   const text = `$(flame) ${padNum(temp.tempCelsius.toFixed(2), 5)} C`;
   if (!withTooltip) {
     return { text, tooltip: null };

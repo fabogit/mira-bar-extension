@@ -1,5 +1,5 @@
 import * as os from 'node:os';
-import type { BatteryInfo, CpuTempInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo } from '../../types.js';
+import type { BatteryInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo, TemperatureInfo } from '../../types.js';
 import type { PlatformLogger, TelemetryPlatformProvider } from '../interface.js';
 import { describeError, loadDarwinNativeAddon, type DarwinNativeAddon } from './native_loader.js';
 import { monotonicNow } from '../../clock.js';
@@ -327,7 +327,7 @@ export class DarwinTelemetryProvider implements TelemetryPlatformProvider {
    * @param maxAgeMs - Age after which a background refresh is requested.
    * @returns Synthesized thermal metrics in degrees Celsius, or `null` if unprivileged HID is unavailable.
    */
-  public sampleTemp(maxAgeMs: number): CpuTempInfo | null {
+  public sampleTemp(maxAgeMs: number): TemperatureInfo | null {
     if (this.nativeAddon) {
       return this.nativeAddon.getDieTemperature(maxAgeMs);
     }

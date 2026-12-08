@@ -16,7 +16,7 @@ import { getConfig, type MiraBarConfig, type SectionId } from '../../src/config.
 import { StatusBarMonitor } from '../../src/monitor.js';
 import type { DiskProvider } from '../../src/disk/disk_provider.js';
 import type { TelemetryPlatformProvider } from '../../src/platform/interface.js';
-import type { CpuTempInfo, DiskDriveInfo, MemoryInfo } from '../../src/types.js';
+import type { DiskDriveInfo, MemoryInfo, TemperatureInfo } from '../../src/types.js';
 
 /** What the vscode mock records per status bar item (test/harness/vscode-mock.cjs). */
 interface MockItem {
@@ -351,7 +351,7 @@ test('temperature refreshed ahead of each read, not after a forced read nor belo
 });
 
 test('Live temperature tooltip rebuilt only with a new reading', () => {
-  let reading: CpuTempInfo = { tempCelsius: 50, sampleSeq: 1 };
+  let reading: TemperatureInfo = { tempCelsius: 50, sampleSeq: 1 };
   const { provider } = fakeProvider({ sampleTemp: () => reading });
   const monitor = start(provider, cfg(['temp'], { tooltipMode: 'Live', statusBarMs: { temp: 1000 } }));
   const temp = item('Temperature');

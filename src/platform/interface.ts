@@ -1,4 +1,4 @@
-import type { BatteryInfo, ComponentSensorsMode, CpuTempInfo, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo } from '../types.js';
+import type { BatteryInfo, ComponentSensorsMode, CpuUsageInfo, FreqOrLoadInfo, MemoryInfo, TemperatureInfo } from '../types.js';
 
 /**
  * Where providers report problems that do not stop them (e.g. the native addon failing to load): the
@@ -35,7 +35,7 @@ export interface TelemetryPlatformProvider {
    * @param maxAgeMs - Age up to which a cached reading is returned instead of a new one being started
    *   (the monitor passes half the temperature interval).
    */
-  sampleTemp(maxAgeMs: number): CpuTempInfo | null;
+  sampleTemp(maxAgeMs: number): TemperatureInfo | null;
 
   /**
    * Optional: starts a background temperature reading without waiting for it, so that the next
