@@ -1,96 +1,119 @@
 name: Release Extension
 
+# A vX.Y.Z tag on main publishes a GitHub Release with the darwin-arm64 and linux-x64 VSIX.
+# A dispatch builds the VSIX of its ref (gh workflow run release.yml --ref develop) and publishes only
+# when that ref is a tag (gh workflow run release.yml --ref vX.Y.Z). The guard (release-guard.sh)
+# refuses a tag that is not vX.Y.Z, differs from package.json, is not on main, or already has a release:
+# a published release and its tag are never replaced; a fix gets a new patch version.
+
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: 'Publish assets to GitHub Release'
-        type: boolean
-        default: false
-      tag_name:
-        description: 'Tag name for release (optional if tag already exists)'
-        type: string
-        default: ''
-      prerelease:
-        description: 'Mark the release as a pre-release'
-        type: boolean
-        default: false
+
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+  # One run per ref at a time; a release is never cancelled half-way.
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  guard:
+    name: Tag and version guard
+    runs-on: ubuntu-26.04
+    timeout-minutes: 3
+    permissions:
+      contents: read # checkout, compare with main, read releases
+    outputs:
+      publish: ${{ steps.guard.outputs.publish }}
+      tag: ${{ steps.guard.outputs.tag }}
+    steps:
+      - name: Checkout package.json and the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Check the tag
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: bash .github/scripts/release-guard.sh
+
   build:
     name: Build
+    needs: guard
     permissions:
       contents: read # checkout
-    uses: ./.github/workflows/build.yml
+    uses: $/.github/workflows/build.yml
     with:
       upload: true
 
-  publish-release:
+  publish:
     name: Publish GitHub Release
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+    needs: [guard, build]
+    if: needs.guard.outputs.publish == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
-      contents: write
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')
+      contents: write # create the release and upload its assets
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v7
+      - name: Checkout package.json, CHANGELOG.md and the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
 
-      - name: Resolve Tag and Release Notes
-        id: meta
+      # Again, right before publishing: a release may have appeared while the build ran.
+      - name: Check the tag
+        id: guard
         env:
-          INPUT_TAG: ${{ github.event.inputs.tag_name }}
-        run: |
-          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
-          VERSION="${TAG#v}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # Notes: the CHANGELOG section of this version (the "## [x.y.z]" heading up to the next one).
-          awk -v v="$VERSION" '
-            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ -s release-notes.md ]; then
-            echo "has_notes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No CHANGELOG section for $VERSION: falling back to generated notes"
-            echo "has_notes=false" >> "$GITHUB_OUTPUT"
-          fi
-          # Pre-release: the input, or a tag with a suffix such as v1.3.0-rc.1
-          if [ "${{ github.event.inputs.prerelease }}" = "true" ] || [[ "$VERSION" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: bash .github/scripts/release-guard.sh
 
-      - name: Download All VSIX Artifacts
-        uses: actions/download-artifact@v8
+      - name: Download the VSIX
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: mirabar-*
           path: vsix/
           merge-multiple: true
 
-      - name: List Artifacts to Publish
-        run: ls -la vsix/
-
-      - name: Create GitHub Release & Upload Assets
-        uses: softprops/action-gh-release@v3
+      # gh uploads the assets to a draft and publishes it once they are all there (on failure it
+      # deletes the draft); --verify-tag refuses to create the tag.
+      - name: Create the release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          files: vsix/*.vsix
-          body_path: ${{ steps.meta.outputs.has_notes == 'true' && 'release-notes.md' || '' }}
-          generate_release_notes: ${{ steps.meta.outputs.has_notes != 'true' }}
-          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: MiraBar ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.guard.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          version="${TAG#v}"
+          assets=("vsix/mirabar-darwin-arm64-$version.vsix" "vsix/mirabar-linux-x64-$version.vsix")
+          ls -la vsix/
+          for f in "${assets[@]}"; do
+            [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }
+          done
+          count="$(find vsix -type f | wc -l)"
+          [ "$count" -eq "${#assets[@]}" ] || { echo "::error::expected ${#assets[@]} files in vsix/, found $count"; exit 1; }
+          # Notes: the CHANGELOG section of this version (the "## [x.y.z]" heading up to the next one).
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v v="$version" '
+            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > "$notes"
+          if [ -s "$notes" ]; then
+            notes_args=(--notes-file "$notes")
+          else
+            echo "::warning::no CHANGELOG section for $version: generated notes"
+            notes_args=(--generate-notes)
+          fi
+          gh release create "$TAG" "${assets[@]}" --repo "$REPO" --verify-tag --title "MiraBar $TAG" "${notes_args[@]}"
