@@ -83,7 +83,7 @@ Set them from the settings panel or in your `settings.json`:
 | `mirabar.show.battery` | `boolean` | `true` | Show the battery (never shown on a computer without one) |
 | `mirabar.show.disk` | `boolean` | `false` | Show disk space |
 | `mirabar.show.settings` | `boolean` | `true` | Show the settings (gear) widget after the metrics |
-| `mirabar.order` | `string[]` | `["cpu","freq","temp","mem","battery","disk"]` | Left-to-right widget order; missing entries keep their default position |
+| `mirabar.order` | `string[]` | `["cpu","freq","temp","mem","battery","disk"]` | Left-to-right widget order; sections left out are added at the end, in their default order |
 | `mirabar.statusBarMs` | `object` | `{cpu:2000, freq:2000, temp:10000, mem:2000, battery:10000, disk:10000}` | Status bar interval per section (ms, 200 ms to 1 h): how often the section reads its data and updates its text. Never below the section's minimum unless `mirabar.allowFastRefresh` is on (see [Refresh intervals](#refresh-intervals)) |
 | `mirabar.tooltipMs` | `object` | `{cpu:5000, freq:5000, temp:10000, mem:5000, battery:10000, disk:10000}` | Tooltip interval per section (ms, 200 ms to 1 h), Static mode with auto-refresh: how often the tooltip is rebuilt from the latest reading. Never faster than the section's status bar interval |
 | `mirabar.allowFastRefresh` | `boolean` | `false` | **Performance impact:** allows status bar intervals below the minimums, down to 200 ms |
@@ -132,7 +132,7 @@ MiraBar writes its problems to the **MiraBar** output channel (*View > Output*, 
 - **A row says *asleep*.** The device is in a power-saving state, and reading its sensor would wake it. MiraBar skips it until the system wakes it by itself. `"always"` reads it regardless; `"off"` removes the component rows.
 - **No battery widget.** A computer without a battery (a desktop) has none to show. A laptop whose battery is not listed under `/sys/class/power_supply` (Linux) has none either.
 - **The macOS addon does not load.** The extension then falls back to basic readings from Node.js: CPU, memory and system load without the performance and efficiency cluster split, and no temperature and no battery. The MiraBar output channel gives the reason. Check that you installed the `darwin-arm64` package, that the Mac has an Apple Silicon chip (Intel Macs are not supported) and that it runs macOS 11 or later.
-- **The disk widget stops updating.** A mount path in `mirabar.disk.drives` that no longer answers (a network share that is down) holds only its own widget; the others keep running. Remove the path from the setting, and the widget recovers at once.
+- **The disk widget stops updating.** A mount path in `mirabar.disk.drives` that no longer answers (a network share that is down) holds only its own widget; the others keep running. Remove the path from the setting: the widget recovers at its next read. While two requests are still hung, no new one starts until one of them returns.
 - **The CPU use of the extension is high.** Check that `mirabar.allowFastRefresh` is off: with it on, a section can be read as often as every 200 ms.
 - **The widgets are not where you expect.** `mirabar.alignment` picks the side of the status bar and `mirabar.priority` the position among the other items on that side (higher is further left). `mirabar.order`, or drag and drop in the settings panel, sets the order of the MiraBar widgets. Another extension with the same priority can change what sits next to them.
 

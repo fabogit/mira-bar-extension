@@ -109,7 +109,7 @@ gh run download <run-id>        # artifacts: mirabar-linux-x64 and mirabar-darwi
 
 ## Workflow
 
-- Branches start from `develop` and are merged into it with `git merge --no-ff` (no squash and no rebase: `.git-blame-ignore-revs` needs the commits to keep their hashes). `develop` goes to `main` for a release.
+- Branches start from `develop` and are merged into it with `git merge --no-ff`, so each issue stays one unit in the history. A commit listed in `.git-blame-ignore-revs` (a formatting-only commit) must reach `develop` with its own hash: merge its branch, do not squash or rebase it. `develop` goes to `main` for a release.
 - One theme per commit, with a message such as `fix(linux): ...`, `docs: ...`, `refactor: ...`, `test: ...`, `build: ...`, `ci: ...`, referring to the issue number.
 - Before a pull request: `pnpm run typecheck`, `pnpm run lint`, `pnpm run format:check`, `pnpm test` and `pnpm run test:host` pass. A change to the native addon needs the macOS checks above.
 - A decision that is hard to reverse gets an ADR ([ADR-0001](docs/adr/0001-record-architecture-decisions.md)).
