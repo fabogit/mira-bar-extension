@@ -1,0 +1,48 @@
+# Version updates as pull requests into develop (the config is read from main, the default branch).
+# Weekly, grouped, and only for versions at least 7 days old: past pnpm 11's 1-day minimumReleaseAge,
+# and time for a compromised release to be pulled. CI checks every pull request; nothing is merged
+# automatically. .node-version and packageManager are not covered: bump them by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      dev-minor-patch:
+        dependency-type: development
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Must stay at or below engines.vscode (^1.123.0): vsce package refuses a newer one.
+      - dependency-name: '@types/vscode'
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
+      # Node 24 everywhere (VS Code 1.123+ runs Node 24).
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+    commit-message:
+      prefix: build
+      include: scope

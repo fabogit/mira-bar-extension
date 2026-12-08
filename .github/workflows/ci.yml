@@ -1,0 +1,26 @@
+name: CI
+
+# The build of both targets (build.yml) on every push to develop and main and on every pull request.
+# Packages and tests, uploads nothing. Pull requests from forks get a read-only token and no secrets;
+# nothing here needs more.
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  # One run per pull request or branch: a newer push cancels the older run, except on main.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build
+    permissions:
+      contents: read # checkout
+    uses: $/.github/workflows/build.yml
