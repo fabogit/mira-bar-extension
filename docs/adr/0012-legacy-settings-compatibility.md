@@ -25,3 +25,7 @@
 ## Consequences
 
 - No beta user loses `updatefrequencyms`; `test/extension.test.mjs` covers fallbacks and migration, with the mock returning `package.json` defaults like VS Code.
+
+## Update (2026-12-08, 1.3.1)
+
+Superseded by ADR-0015 and removed from the code: the fallbacks and the migration no longer exist, and neither does their test.

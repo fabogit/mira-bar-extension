@@ -36,7 +36,7 @@ Cost at the defaults: ~0.49% of one core with all six sections shown.
 
 The sources differ per platform, so the minimums do too: `MEASURED_MIN_STATUS_BAR_MS` in `src/config.ts` holds one set per measured platform, `measuredMinimums(platform)` picks the host's, and `minStatusBarMs()` takes the platform as an argument (the tests inject it). The macOS values are unchanged. A platform not measured yet (Windows) takes the higher measured value of each section, so no section can exceed the budget there by assumption. The panel, the gear tooltip and the setting descriptions show the host's minimums. `MIN_INTERVAL_MS` (200 ms) stays the absolute floor everywhere.
 
-**Measured on an AMD Ryzen 7 7840U laptop (Linux 7.2, Node 24), 2026-10-03**, at the machine's usual load (load average 1.1-2.0), three runs of `test/bench-linux.mjs` and two of `test/bench-extension.mjs`. Each minimum comes from the run with the highest cost:
+**Measured on the Framework 13 laptop, Ryzen 7 7840U (Linux 7.2, Node 24), 2026-10-03**, at the machine's usual load (load average 1.1-2.0), three runs of `test/bench-linux.mjs` and two of `test/bench-extension.mjs`. Each minimum comes from the run with the highest cost:
 
 | Section | Source per read | Extension per read | Exact | Minimum | Default |
 | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -70,3 +70,7 @@ Cost at the defaults: 0.05% of one core measured with all six sections shown (0.
 - **Open question: Windows.** Not measured; it takes the higher value of each section (temperature 8400 ms, the others 200 ms) until a Windows provider and a bench exist (Phase 3), with the same rule.
 - The Linux figures come from one laptop. Other hardware may differ (more cores mean more cpufreq files and a longer `/proc/stat`; other component sensors), so `bench:linux` should be repeated on other machines before the Linux minimums are lowered.
 - The renderer-side cost of status bar updates in VS Code is not measurable outside VS Code and is not included.
+
+## Update (2026-12-08, 1.3.1)
+
+The Linux minimums (open question above) were measured in 1.3.0 (Phase 2, section "Linux" of docs/ARCHITECTURE.md); Windows still takes the highest value per section. The budget has one definition: 0.5% of one core for the extension, and at most 250 µs of extension host thread time per read at 200 ms polling (#5); the 1 ms of earlier texts was the target of Phase 1.1. The current tables are in docs/ARCHITECTURE.md; the numbers above stay as measured when the decision was taken.

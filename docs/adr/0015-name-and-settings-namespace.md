@@ -30,3 +30,7 @@ Checked on 2026-10-01: `fabogit.mirabar` does not exist on the VS Code Marketpla
 - `src/config.ts` and `src/settings/schema.ts` lose the fallback chain and the migration; `test/extension.test.mjs` checks instead that only `mirabar.*` keys and commands are contributed.
 - The VSIX files are named `mirabar-<target>-<version>.vsix`.
 - Whoever installed a beta from GitHub Releases uninstalls it, installs 1.2.0 as a new extension and sets the options again (README, CHANGELOG).
+
+## Update (2026-12-08, 1.3.1)
+
+The check that only `mirabar.*` keys exist is in `test/host/extension.test.mjs` (`pnpm run test:host`; the file `test/extension.test.mjs` no longer exists); `ResourceMonitor` was renamed `StatusBarMonitor` (#49).

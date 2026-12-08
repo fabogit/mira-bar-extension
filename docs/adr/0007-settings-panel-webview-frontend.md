@@ -25,3 +25,7 @@ The data tooltips had accumulated mode and layout toggles, and interval settings
 
 - One panel to keep in sync with `package.json`; `test/extension.test.mjs` checks the whitelist, validation, message order and CSP.
 - The panel test in Chromium (theme, narrow width, drag and drop) runs outside the repository for now (ADR-0014).
+
+## Update (2026-12-08, 1.3.1)
+
+`test/extension.test.mjs` was split in 1.3.1: the whitelist, the validation and the panel page are checked by `test/unit/settings.test.ts` (`pnpm test`); the behaviour of the running extension, by `test/host/extension.test.mjs` (`pnpm run test:host`).

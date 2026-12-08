@@ -20,3 +20,7 @@ The memory tooltip showed `vm.memory_pressure` as a percentage with 60/80 thresh
 
 - After the fix the M4 showed 62% "Warning", matching the kernel.
 - Linux keeps its `/proc/meminfo` figures; it has no equivalent label (Phase 2 may consider PSI, `/proc/pressure/memory`).
+
+## Update (2026-12-08, 1.3.1)
+
+The Linux pressure label (PSI, `/proc/pressure/memory`) mentioned above was not taken up in Phase 2 or in 1.3.1: Linux still shows its `/proc/meminfo` figures only, and no task tracks it.

@@ -27,3 +27,7 @@ v1.1.0 polled everything on one tick (`updatefrequencyms`) and decimated battery
 - Cost follows the configuration: all sections at 2 s or more means at most one wake-up every 2 s.
 - Minimums apply to the status bar interval only, since that is where reads happen (ADR-0010).
 - The beta settings stayed readable (ADR-0012) until ADR-0015 removed them.
+
+## Update (2026-12-08, 1.3.1)
+
+"Phase 4" above is the numbering of Phase 1.2: that lifecycle split was done in 1.2.0. In the roadmap Phase 4 is now localization (v1.5.0). `ResourceMonitor` was renamed `StatusBarMonitor` in 1.3.1 (#49); since #62 the deadlines use a monotonic clock (`src/clock.ts`).

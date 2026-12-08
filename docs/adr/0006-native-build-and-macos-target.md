@@ -19,3 +19,7 @@ The released binary is built by `native/darwin/compile.sh`, not by `binding.gyp`
 ## Consequences
 
 - Availability warnings make a future macOS 12+ API use visible at compile time.
+
+## Update (2026-12-08, 1.3.1)
+
+`binding.gyp` was removed in 1.3.1 (#48): `native/darwin/compile.sh` is the only build, and the IOHID declarations moved to `native/darwin/src/iohid.h`, shared with `hid_bench.cc`.
