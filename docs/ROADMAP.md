@@ -115,7 +115,7 @@ Phase 1 restructured the codebase into a strict modular architecture, eliminated
 Phase 1.1 fixes the resource leaks and per-tick overhead found in the Darwin native addon and in the extension lifecycle, corrects the memory pressure and battery metrics, and reworks the refresh model and settings UI. Native changes are verified on Apple Silicon with `test/leak-darwin.mjs`, `lsmp` and `leaks`, and on Linux with mocked Apple APIs under ASan/UBSan/TSan.
 
 - [x] **Build & Test Baseline**:
-  - `compile.sh` flags: `-mmacosx-version-min=11.0`, `NAPI_VERSION=8`, `-Wextra`, availability warnings, hidden visibility; `DEBUG=1` ASan variant. Same warnings in `binding.gyp`.
+  - `compile.sh` flags: `-mmacosx-version-min=11.0`, `NAPI_VERSION=8`, `-Wextra`, availability warnings, hidden visibility; `DEBUG=1` ASan variant. Same warnings in `binding.gyp` (removed in 1.3.1, #48).
   - Native leak & cost probe `test/leak-darwin.mjs` (µs/call, RSS growth, Mach host port refs).
   - `pnpm run typecheck` covers `src/` and `test/` (`test/tsconfig.json`); the stale `test/smoke.mjs` (imported the removed `src/providers/`) is gone.
 - [x] **Leak Fixes**:
@@ -186,40 +186,6 @@ Each section gets its own status bar and tooltip intervals, and the minimums are
 - [x] **Tests**: `test/extension.test.mjs` (schedule, tooltips, minimums, settings namespace, panel, disk isolation, lifecycle, heap) runnable with `pnpm run test:extension` (since 1.3.1 `test/host/extension.test.mjs`, `pnpm run test:host`).
 - [x] **Measured Minimums** (Apple M4, 2026-09-30): rule and figures in docs/ARCHITECTURE.md, "Refresh Floors"; decision in [ADR-0010](adr/0010-refresh-minimums-from-measurements.md).
   - Temperature minimum 8400 ms (default 10 s, was 5 s); every other section 200 ms. The 2000 ms battery/disk lock of Phase 1.1 is removed; `mirabar.allowFastRefresh` now only unlocks temperature.
-- [x] **Verification in VS Code on Apple Silicon** (2026-10-01): VSIX installed on an M4; settings panel and Static/Live tooltips checked (the battery/disk lock it also covered was later removed by Phase 1.2).
-- [x] **Extension Lifecycle Refactor**: done in Phase 1.2 below.
-
-Decisions: ADR-0002 (RAII, addon state), ADR-0003 (thermal background thread), ADR-0004 (battery sources), ADR-0005 (memory pressure), ADR-0006 (build, macOS 11), ADR-0007 (settings panel), ADR-0008 (widget order), ADR-0011 (disk off the event loop), ADR-0013 (packaging, workflow), ADR-0014 (verification).
-
----
-
-## Phase 1.2: Per-Section Refresh & Measured Minimums (v1.2.0) [COMPLETED]
-
-> Milestone: [**`v1.2.0 - MiraBar: Architecture & Namespace Modernization`**](https://github.com/fabogit/mira-bar-extension/milestone/6) • **Status: Closed** (Tag: [`v1.2.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0)) • Issue: [#38](https://github.com/fabogit/mira-bar-extension/issues/38)
->
-> Branch: `feat/per-section-refresh` (from `fix/darwin-memory`, local commits) • **Status: Done, measured and verified in VS Code on Apple Silicon (2026-10-01)**
-
-Each section gets its own status bar and tooltip intervals, and the minimums are derived from measured costs instead of fixed values.
-
-- [x] **Measurement Tools**:
-  - `test/bench-darwin.mjs`: cost per read of every source on the calling thread and system-wide (host CPU ticks, macOS services included), temperature pass cost and sensor refresh period, battery driver refresh period (`UpdateTime`).
-  - `test/bench-extension.mjs`: extension-host CPU per configuration and per section (one section alone, Live).
-  - Native temperature readings carry `sampleSeq`, `ageMs`, `passWallMs`, `passCpuMs`.
-- [x] **Per-Section Intervals**:
-  - `mirabar.statusBarMs` (reads and status bar text) and `mirabar.tooltipMs` (Static tooltips, never faster than the status bar); `mirabar.allowFastRefresh` lowers the minimums to 200 ms.
-  - The development keys were read as fallbacks and migrated by the panel, and the beta `updatefrequencyms` kept working (ADR-0012); ADR-0015 removed all of them before the first MiraBar release.
-- [x] **Deadline Scheduler & Lifecycle Refactor**:
-  - `StatusBarMonitor` (`src/monitor.ts`, `vscode.Disposable`): one timer at the earliest section deadline, no global tick, no timer when every section is hidden.
-  - Renderers per section (`src/sections.ts`, pure functions) and formatting helpers (`src/format.ts`); `src/extension.ts` only wires commands and settings.
-  - Temperature pass requested 100 ms before its read on macOS, so the value shown is fresh without waiting.
-  - Disk requests capped at two in flight (a hung `statfs` holds a libuv pool thread); panel messages handled one at a time.
-- [x] **Settings Panel**: two intervals per section with notes on what applies, measured minimums and the budget rule explained in place.
-- [x] **Tests**: `test/extension.test.mjs` (schedule, tooltips, minimums, settings namespace, panel, disk isolation, lifecycle, heap) runnable with `pnpm run test:extension` (since 1.3.1 `test/host/extension.test.mjs`, `pnpm run test:host`).
-- [x] **Measured Minimums** (Apple M4, 2026-09-30; rule and table in docs/ARCHITECTURE.md, "Refresh Floors"):
-  - Rule: a section's reads alone may use at most the whole budget (0.5% of one core); the defaults keep the extension within it (~0.49% with all six sections shown).
-  - Temperature: 40.4 ms of system CPU per pass (HID server) + 1.1 ms in the extension host: minimum 8400 ms, default 10 s (was 5 s, ~0.8% of one core).
-  - CPU, load, memory, battery, disk: 0.34-0.47 ms per read, minimum 200 ms. The 2000 ms battery/disk lock of Phase 1.1 is removed; `mirabar.allowFastRefresh` now only unlocks temperature.
-  - Battery driver publishes new data every 60 s; the 10 s default only serves power adapter changes.
 - [x] **Verification in VS Code on Apple Silicon** (2026-10-01): per-section intervals, settings panel, gear tooltip tables, minimums.
 
 Decisions: ADR-0009 (per-section intervals, scheduler), ADR-0010 (minimums from measurements), ADR-0012 (legacy settings, superseded by ADR-0015), ADR-0007 (gear tooltip tables).
