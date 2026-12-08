@@ -17,7 +17,7 @@ Checked on 2026-10-01: `fabogit.mirabar` does not exist on the VS Code Marketpla
 - **Version 1.2.0** for the first MiraBar release: it continues the numbering of the betas and adds the features of Phases 1.1-1.2 (planned as 1.1.1), hence a minor. The milestones for Linux, Windows and localization move one minor up: 1.3.0, 1.4.0, 1.5.0.
 - **Repository** renamed to `fabogit/mira-bar-extension` on GitHub (old URLs redirect); the remote and the links in the docs follow.
 - **Icon** unchanged until a new one exists.
-- Unchanged on purpose: the `ResourceMonitor` class (the name describes what it does), `darwin_telemetry.node`, telemetry and behaviour.
+- Unchanged on purpose: the `ResourceMonitor` class (the name describes what it does; renamed `StatusBarMonitor` in 1.3.1, #49), `darwin_telemetry.node`, telemetry and behaviour.
 
 ## Alternatives considered
 

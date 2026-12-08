@@ -92,7 +92,7 @@ Every section has two intervals, set per section in the settings panel or in `se
 
 ### Scheduler
 
-There is no global tick. `ResourceMonitor` (`src/monitor.ts`) keeps, per section, the time of its last read and arms **one timer at the earliest deadline** among the visible sections. At each wake-up it reads the sections that are due; sections due within 25 ms of the wake-up are read in it, so close deadlines share one wake-up. Hidden sections are never read, and with every section hidden no timer runs at all.
+There is no global tick. `StatusBarMonitor` (`src/monitor.ts`) keeps, per section, the time of its last read and arms **one timer at the earliest deadline** among the visible sections. At each wake-up it reads the sections that are due; sections due within 25 ms of the wake-up are read in it, so close deadlines share one wake-up. Hidden sections are never read, and with every section hidden no timer runs at all.
 
 ```
  time ──────────────────────────────────────────────────────────────────►
