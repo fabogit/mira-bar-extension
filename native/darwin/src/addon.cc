@@ -1,6 +1,6 @@
 // darwin_telemetry.node: Mach / sysctl / IOKit / IOHID telemetry for Apple Silicon.
 //
-// Resource ownership rules (see docs/audit-darwin-memory-2026-09.md):
+// Resource ownership rules (see docs/archive/audit-darwin-memory-2026-09.md):
 //   - Every CoreFoundation object obtained through a Create/Copy function is held by CFRef<T>.
 //   - Every io_object_t is held by IOObject, every Mach send right by MachSendRight,
 //     every vm_allocate'd kernel buffer by VmRegion.

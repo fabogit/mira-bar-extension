@@ -151,8 +151,8 @@ To provide actionable telemetry without generating inaccurate estimates, MiraBar
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it works: sources, refresh model, scheduler, minimums, UI |
 | [docs/adr/](docs/adr/README.md) | Architecture decisions and their reasons |
 | [docs/DARWIN_APPLE_SILICON.md](docs/DARWIN_APPLE_SILICON.md) | macOS native addon: APIs, build, verification |
-| [docs/LINUX_IMPLEMENTATION_PLAN.md](docs/LINUX_IMPLEMENTATION_PLAN.md) | Linux plan and checklist |
-| [docs/audit-darwin-memory-2026-09.md](docs/audit-darwin-memory-2026-09.md) | Memory and performance audit of the Darwin addon, with resolutions |
+| [docs/archive/LINUX_IMPLEMENTATION_PLAN.md](docs/archive/LINUX_IMPLEMENTATION_PLAN.md) | Linux plan and checklist |
+| [docs/archive/audit-darwin-memory-2026-09.md](docs/archive/audit-darwin-memory-2026-09.md) | Memory and performance audit of the Darwin addon, with resolutions |
 
 ## Build, Testing & Packaging
 

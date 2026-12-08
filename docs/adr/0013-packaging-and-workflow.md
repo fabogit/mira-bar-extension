@@ -18,3 +18,7 @@
 
 - The darwin VSIX contains only the extension files (36 KB when measured in Phase 1.1).
 - Pushing `develop` waits for the Linux check (docs/ROADMAP.md, Phase 2).
+
+## Update (2026-12-08, 1.3.1): one runner per target platform
+
+Moved here from the Linux implementation plan (now in `docs/archive/`), where it was §4.1. The release builds one package per platform on a runner of that platform, not both on one Linux runner: the macOS addon (`darwin_telemetry.node`) needs Apple Clang, the Mach headers and the macOS SDK frameworks (`IOKit`, `CoreFoundation`), which cannot be installed on a Linux runner with a toolchain that is reliable and licensed for it. The Linux package needs no native code. Each runner compiles, packages (`vsce package --target ...`) and checks its own VSIX; a last step attaches both to one GitHub Release. Since 1.3.1 both workflows (`ci.yml`, `release.yml`) call the same reusable `build.yml`; the runners, the VSIX contents check and the tag rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md#continuous-integration-and-releases).

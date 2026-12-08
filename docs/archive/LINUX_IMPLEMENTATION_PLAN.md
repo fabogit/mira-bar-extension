@@ -1,6 +1,8 @@
 # Linux Implementation Plan (Phase 2, v1.3.0): Architectural Parity & Release Pipeline
 
-This document establishes the formal engineering specification and execution roadmap for bringing **Linux (`linux-x64`)** support in **MiraBar** to complete feature, visual, and performance parity with the macOS Apple Silicon (`darwin-arm64`) work of v1.1.0 and v1.2.0. Milestone: [v1.3.0](https://github.com/fabogit/mira-bar-extension/milestone/3); status at a glance: [ROADMAP.md](ROADMAP.md) §5.
+> Historical: completed in 1.3.0. The test files and scripts it names (`test/smoke-*`, `test/integration.ts`, `test:linux*`, `test:extension`) were replaced by `pnpm test` and `pnpm run test:host` in 1.3.1. The release pipeline and the names of scripts and runners below have changed since (see [CONTRIBUTING](../../CONTRIBUTING.md) and [ARCHITECTURE](../ARCHITECTURE.md)). The reason for two native runners (§4.1) is recorded in [ADR-0013](../adr/0013-packaging-and-workflow.md).
+
+This document establishes the formal engineering specification and execution roadmap for bringing **Linux (`linux-x64`)** support in **MiraBar** to complete feature, visual, and performance parity with the macOS Apple Silicon (`darwin-arm64`) work of v1.1.0 and v1.2.0. Milestone: [v1.3.0](https://github.com/fabogit/mira-bar-extension/milestone/3); status at a glance: [ROADMAP.md](../ROADMAP.md) §5.
 
 ---
 
@@ -38,9 +40,9 @@ The goal of this phase is to align the Linux implementation with the architectur
 ## 2. Technical Gap Analysis & Proposed Solutions
 
 ### 2.1. CPU Frequency Monospace Table Layout
-* **Current State**: In `renderFreqOrLoad` ([`src/sections.ts`](../src/sections.ts)), when `freqOrLoad.kind === 'freq'` (Linux), the core speeds are emitted as a plain Markdown bullet list (`- **Core 0**: 3.20 GHz`). On high-core count machines (16, 32, 64 cores), this causes catastrophic vertical expansion of the tooltip.
+* **Current State**: In `renderFreqOrLoad` ([`src/sections.ts`](../../src/sections.ts)), when `freqOrLoad.kind === 'freq'` (Linux), the core speeds are emitted as a plain Markdown bullet list (`- **Core 0**: 3.20 GHz`). On high-core count machines (16, 32, 64 cores), this causes catastrophic vertical expansion of the tooltip.
 * **Proposed Design**:
-  * Utilize [`renderDynamicAsciiTable`](../src/format.ts) or a dual-cluster layout matching the CPU utilization table:
+  * Utilize [`renderDynamicAsciiTable`](../../src/format.ts) or a dual-cluster layout matching the CPU utilization table:
     * For $\ge 4$ cores: Split into two columns (`Cluster 0` / `Cluster 1` or `Cores 0-N` / `Cores N-M`) with format:
       ```text
       Cluster 0 (C0 - C3)     │ Cluster 1 (C4 - C7)    
@@ -60,9 +62,9 @@ The goal of this phase is to align the Linux implementation with the architectur
   * Maintain user-configurable unit conversion (`GHz`, `MHz`, `KHz`, `Hz`).
 
 ### 2.2. CPU Cold-Start (Tick 0) Synchronization
-* **Current State**: [`CpuProvider`](../src/platform/linux/cpu.ts#L24-L35) starts with `prevOverall = null` and empty `prevCores`. The first call to `sample()` returns `overallPercent = 0` and all `perCorePercent = 0`.
+* **Current State**: [`CpuProvider`](../../src/platform/linux/cpu.ts#L24-L35) starts with `prevOverall = null` and empty `prevCores`. The first call to `sample()` returns `overallPercent = 0` and all `perCorePercent = 0`.
 * **Proposed Design**:
-  * Execute a baseline parse of `/proc/stat` in the `constructor()` of [`CpuProvider`](../src/platform/linux/cpu.ts#L24):
+  * Execute a baseline parse of `/proc/stat` in the `constructor()` of [`CpuProvider`](../../src/platform/linux/cpu.ts#L24):
     ```typescript
     constructor() {
       // Prime baseline tick counters immediately to eliminate Tick 0 empty state
@@ -72,7 +74,7 @@ The goal of this phase is to align the Linux implementation with the architectur
   * Ensure that if `sample()` is called again shortly after (e.g. initial hover), it calculates non-zero deltas if jiffies advanced, or displays the correct core count and topological structure instead of an empty array.
 
 ### 2.3. Battery Autonomy & Time Remaining
-* **Current State**: [`BatteryProvider`](../src/platform/linux/battery.ts#L193-L209) extracts `currentCapacity`, `maxCapacity`, `designCapacity`, `healthPercent`, and `cycleCount`, but omits `timeRemainingMinutes`.
+* **Current State**: [`BatteryProvider`](../../src/platform/linux/battery.ts#L193-L209) extracts `currentCapacity`, `maxCapacity`, `designCapacity`, `healthPercent`, and `cycleCount`, but omits `timeRemainingMinutes`.
 * **Proposed Design**:
   * In `discoverBatteries()`, inspect the battery sysfs directory for:
     * `time_to_empty_now` (seconds until discharge; available on ACPI SBS batteries).
@@ -87,18 +89,18 @@ The goal of this phase is to align the Linux implementation with the architectur
     * Analogous calculations for charging state with `energy_full - energy_now`.
 
 ### 2.4. Thermal Trip Point Discovery (`hwmon`)
-* **Current State**: In `renderTemp` ([`src/sections.ts`](../src/sections.ts)), the thermal limit column is hardcoded to `'100 °C'`.
+* **Current State**: In `renderTemp` ([`src/sections.ts`](../../src/sections.ts)), the thermal limit column is hardcoded to `'100 °C'`.
 * **Proposed Design**:
-  * In [`CpuTempProvider`](../src/platform/linux/cputemp.ts#L103-L136), check for `temp1_crit` or `temp1_max` adjacent to `temp1_input`.
+  * In [`CpuTempProvider`](../../src/platform/linux/cputemp.ts#L103-L136), check for `temp1_crit` or `temp1_max` adjacent to `temp1_input`.
   * If found, expose `critCelsius` in `TemperatureInfo` (e.g. 95 °C for AMD Ryzen, 105 °C for Intel Core).
   * Pass this dynamic value to the `renderDynamicAsciiTable` Limit column, falling back to 100 °C if no trip point is defined in kernel sysfs.
-* **Done (2026-10-01)**: as above, plus the thermal zone `critical` trip point; component sensors (NVMe, RAM, Wi-Fi, battery) were added at the same time and are read asynchronously because their reads take milliseconds ([ADR-0016](adr/0016-linux-component-temperatures-async.md)).
+* **Done (2026-10-01)**: as above, plus the thermal zone `critical` trip point; component sensors (NVMe, RAM, Wi-Fi, battery) were added at the same time and are read asynchronously because their reads take milliseconds ([ADR-0016](../adr/0016-linux-component-temperatures-async.md)).
 
 ---
 
 ## 3. Dedicated Linux Smoke Test Suite (`test/smoke-linux.ts`)
 
-An automated smoke test script mirroring [`test/smoke-darwin.mjs`](../test/smoke-darwin.mjs) has been implemented in [`test/smoke-linux.ts`](../test/smoke-linux.ts) that directly exercises the Linux providers:
+An automated smoke test script mirroring `test/smoke-darwin.mjs` has been implemented in `test/smoke-linux.ts` that directly exercises the Linux providers:
 
 ```typescript
 // Test Assertions for test/smoke-linux.ts:
@@ -182,18 +184,18 @@ When testing and developing on the Linux PC, execute the following steps in sequ
 - [x] If all good: push `develop` (Phases 1.1 and 1.2). Done: released as 1.2.0 on 2026-10-01.
 
 ### Phase 2: Implementation of Linux Parity
-- [x] **CPU Cold-Start** (#1): [`src/platform/linux/cpu.ts`](../src/platform/linux/cpu.ts) primes in the constructor; second read 500 ms after activation (`src/monitor.ts`).
-- [x] **Frequency Monospace Table** (#2, shipped in 1.2.0): Average/Peak table and per-core table in `renderFreqOrLoad` ([`src/sections.ts`](../src/sections.ts)).
+- [x] **CPU Cold-Start** (#1): [`src/platform/linux/cpu.ts`](../../src/platform/linux/cpu.ts) primes in the constructor; second read 500 ms after activation (`src/monitor.ts`).
+- [x] **Frequency Monospace Table** (#2, shipped in 1.2.0): Average/Peak table and per-core table in `renderFreqOrLoad` ([`src/sections.ts`](../../src/sections.ts)).
 - [x] **Linux refresh minimums** (#5): `pnpm run bench:linux` and `bench:extension`; `MEASURED_MIN_STATUS_BAR_MS` per platform (Linux: temperature 600 ms, the rest 200 ms; ADR-0010).
-- [x] **Battery Time Remaining** (#3): [`src/platform/linux/battery.ts`](../src/platform/linux/battery.ts), `test:linux-battery`; a real discharge is still to be checked on the laptop.
-- [x] **Thermal Limits**: [`src/platform/linux/cputemp.ts`](../src/platform/linux/cputemp.ts) reads `temp*_crit`/`temp*_max` and the thermal zone `critical` trip point.
-- [x] **Component temperatures** (NVMe, RAM, Wi-Fi, battery): [`src/platform/linux/components.ts`](../src/platform/linux/components.ts), read asynchronously (ADR-0016); `mirabar.temperature.componentSensors` avoids waking runtime-suspended devices.
+- [x] **Battery Time Remaining** (#3): [`src/platform/linux/battery.ts`](../../src/platform/linux/battery.ts), `test:linux-battery`; a real discharge is still to be checked on the laptop.
+- [x] **Thermal Limits**: [`src/platform/linux/cputemp.ts`](../../src/platform/linux/cputemp.ts) reads `temp*_crit`/`temp*_max` and the thermal zone `critical` trip point.
+- [x] **Component temperatures** (NVMe, RAM, Wi-Fi, battery): [`src/platform/linux/components.ts`](../../src/platform/linux/components.ts), read asynchronously (ADR-0016); `mirabar.temperature.componentSensors` avoids waking runtime-suspended devices.
 
 ### Phase 3: Test Suite & Local Verification
 - [x] Create `test/smoke-linux.ts` asserting all providers.
 - [x] Add `"test:linux"` to `package.json`.
-- [x] Decouple `DiskProvider` in [`src/disk/disk_provider.ts`](../src/disk/disk_provider.ts) and remove obsolete `src/providers/`.
-- [x] Make [`test/integration.ts`](../test/integration.ts) platform-agnostic using `createPlatformProvider()`.
+- [x] Decouple `DiskProvider` in [`src/disk/disk_provider.ts`](../../src/disk/disk_provider.ts) and remove obsolete `src/providers/`.
+- [x] Make `test/integration.ts` platform-agnostic using `createPlatformProvider()`.
 - [ ] Run `pnpm run test:linux` on Linux machine:
   - [x] Desktop Linux (verify battery gracefully disabled, hwmon temp detected): Ryzen 7 3700X, Garuda Linux, 2026-10-03.
   - [x] Laptop Linux (verify battery percentage, health, cycles); time remaining waits for #3.
@@ -204,7 +206,7 @@ When testing and developing on the Linux PC, execute the following steps in sequ
   - Multi-disk toggle command (`mirabar.toggleDiskMultiDisplay`).
 
 ### Phase 4: CI/CD Workflow Finalization
-- [x] Update [`.github/workflows/release.yml`](../.github/workflows/release.yml) with dual-runner matrix (`macos-14` + `ubuntu-latest`) and `workflow_dispatch`.
+- [x] Update [`.github/workflows/release.yml`](../../.github/workflows/release.yml) with dual-runner matrix (`macos-14` + `ubuntu-latest`) and `workflow_dispatch`.
 - [x] Test the packaging scripts:
   - `pnpm run package:linux-x64`
   - `pnpm run package:darwin-arm64`

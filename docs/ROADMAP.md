@@ -110,7 +110,7 @@ Phase 1 restructured the codebase into a strict modular architecture, eliminated
 
 > Milestone: [**`v1.2.0 - MiraBar: Architecture & Namespace Modernization`**](https://github.com/fabogit/mira-bar-extension/milestone/6) • **Status: Closed** (Tag: [`v1.2.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.2.0)) • Issue: [#37](https://github.com/fabogit/mira-bar-extension/issues/37)
 >
-> Branch: `fix/darwin-memory` (from `develop`, local commits) • **Status: Done, verified in VS Code on Apple Silicon (2026-10-01)** • Audit: [`docs/audit-darwin-memory-2026-09.md`](audit-darwin-memory-2026-09.md)
+> Branch: `fix/darwin-memory` (from `develop`, local commits) • **Status: Done, verified in VS Code on Apple Silicon (2026-10-01)** • Audit: [`docs/archive/audit-darwin-memory-2026-09.md`](archive/audit-darwin-memory-2026-09.md)
 
 Phase 1.1 fixes the resource leaks and per-tick overhead found in the Darwin native addon and in the extension lifecycle, corrects the memory pressure and battery metrics, and reworks the refresh model and settings UI. Native changes are verified on Apple Silicon with `test/leak-darwin.mjs`, `lsmp` and `leaks`, and on Linux with mocked Apple APIs under ASan/UBSan/TSan.
 
@@ -221,7 +221,7 @@ Decisions: ADR-0009 (per-section intervals, scheduler), ADR-0010 (minimums from 
 
 > Milestone: [**`v1.3.0 - Linux Telemetry Modernization & Parity`**](https://github.com/fabogit/mira-bar-extension/milestone/3) • **Status: Closed** (Tag: [`v1.3.0`](https://github.com/fabogit/mira-bar-extension/releases/tag/v1.3.0))
 
-Phase 2 focuses on bringing the Linux implementation up to the v1.1.0 architectural standard, establishing empirical performance baselines, and verifying telemetry directly on a native Linux workstation. Details and checklist: [`docs/LINUX_IMPLEMENTATION_PLAN.md`](LINUX_IMPLEMENTATION_PLAN.md).
+Phase 2 focuses on bringing the Linux implementation up to the v1.1.0 architectural standard, establishing empirical performance baselines, and verifying telemetry directly on a native Linux workstation. Details and checklist: [`docs/archive/LINUX_IMPLEMENTATION_PLAN.md`](archive/LINUX_IMPLEMENTATION_PLAN.md).
 
 **Linux check of Phases 1.1 and 1.2 (done before the 1.2.0 release, except the minimums):**
 

@@ -1,6 +1,6 @@
 # Darwin & Apple Silicon (M-Series) Technical Specification & Implementation Architecture
 
-This document formalizes the production architecture, C/Mach/IOKit kernel APIs, Clang toolchain, and verification methodology implemented for native macOS Apple Silicon (`darwin-arm64`) support in **MiraBar v1.1.x** on Apple M-Series hardware (M1, M2, M3, M4). Phase 1.1 (memory safety and native refactor) is documented in [`audit-darwin-memory-2026-09.md`](audit-darwin-memory-2026-09.md).
+This document formalizes the production architecture, C/Mach/IOKit kernel APIs, Clang toolchain, and verification methodology implemented for native macOS Apple Silicon (`darwin-arm64`) support in **MiraBar** (since 1.2.0) on Apple M-Series hardware (M1, M2, M3, M4). Phase 1.1 (memory safety and native refactor) is documented in [`archive/audit-darwin-memory-2026-09.md`](archive/audit-darwin-memory-2026-09.md).
 
 ---
 
