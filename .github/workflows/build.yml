@@ -1,0 +1,97 @@
+name: Build
+
+# Reusable build, one job per VSIX target: install, static checks, package, tests, VSIX contents.
+# Called by ci.yml (push and pull requests) and release.yml (upload: true).
+#
+# The package script builds the bundle (vscode:prepublish) and, for darwin-arm64, the native addon:
+# each once. The tests run after packaging, on the addon that ships (test/host/smoke-darwin loads
+# dist/native/darwin_telemetry.node). No pnpm cache: every run installs from the registry against the
+# lockfile, so no cache written by one run can reach a release. Install scripts are not run: esbuild,
+# Biome and TypeScript ship their binaries as optional platform packages.
+
+on:
+  workflow_call:
+    inputs:
+      upload:
+        description: Upload each VSIX as a workflow artifact (mirabar-<target>)
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read # checkout
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-26.04
+            target: linux-x64
+          - os: macos-26
+            target: darwin-arm64
+    env:
+      TARGET: ${{ matrix.target }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm (packageManager in package.json)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js (.node-version)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck
+        if: runner.os == 'Linux'
+        run: pnpm run typecheck
+
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: pnpm run lint
+
+      - name: Format check
+        if: runner.os == 'Linux'
+        run: pnpm run format:check
+
+      - name: Package VSIX
+        run: pnpm run "package:$TARGET"
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Host tests
+        run: pnpm run test:host
+
+      - name: Check VSIX contents
+        run: |
+          shopt -s nullglob
+          vsix=(*.vsix)
+          if [ "${#vsix[@]}" -ne 1 ]; then
+            echo "::error::expected one VSIX, found ${#vsix[@]}: ${vsix[*]}"
+            exit 1
+          fi
+          bash .github/scripts/check-vsix.sh "$TARGET" "${vsix[0]}"
+
+      - name: Upload VSIX
+        if: inputs.upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mirabar-${{ matrix.target }}
+          path: '*.vsix'
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
