@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { NEVER, SYSTEM_CLOCK, type Clock } from './clock.js';
-import { otherOption, readStoredIntervals, TOOLTIP_SECTIONS, type MiraBarConfig, type TooltipSection } from './config.js';
+import { otherOption, readStoredIntervals, SECTIONS, type MiraBarConfig, type SectionId } from './config.js';
 import { TOOLTIP_COMMANDS } from './commands.js';
 import { formatClock, formatDuration, renderDynamicAsciiTable } from './format.js';
 import {
@@ -54,7 +54,7 @@ const FIRST_CPU_DELTA_MS = 500;
 /** Disk requests allowed in flight at once: the current one plus one superseded (possibly hung) one. */
 const MAX_DISK_IN_FLIGHT = 2;
 
-const never = (): Record<TooltipSection, number> => ({ cpu: NEVER, freq: NEVER, temp: NEVER, mem: NEVER, battery: NEVER, disk: NEVER });
+const never = (): Record<SectionId, number> => ({ cpu: NEVER, freq: NEVER, temp: NEVER, mem: NEVER, battery: NEVER, disk: NEVER });
 
 /**
  * Owns the status bar widgets and their schedule.
@@ -67,7 +67,7 @@ const never = (): Record<TooltipSection, number> => ({ cpu: NEVER, freq: NEVER, 
  * time shown in the tooltips.
  */
 export class StatusBarMonitor implements vscode.Disposable {
-  private items: Record<TooltipSection, vscode.StatusBarItem>;
+  private items: Record<SectionId, vscode.StatusBarItem>;
   private settingsItem: vscode.StatusBarItem | null = null;
   private readonly shown = new Set<vscode.StatusBarItem>();
   private timer: NodeJS.Timeout | null = null;
@@ -93,7 +93,7 @@ export class StatusBarMonitor implements vscode.Disposable {
    */
   private diskInFlight = 0;
   /** Last error logged per section: each distinct error is logged once in a row. */
-  private readonly lastErrors: Partial<Record<TooltipSection, string>> = {};
+  private readonly lastErrors: Partial<Record<SectionId, string>> = {};
   /** The provider reports the system load instead of the CPU frequency (labels, load format option). */
   private readonly isDarwin: boolean;
 
@@ -162,13 +162,13 @@ export class StatusBarMonitor implements vscode.Disposable {
    * Creates the metric widgets (plus the optional gear widget at the end) in the configured order.
    * VS Code places higher priorities further left on both sides, so priorities decrease along the order.
    */
-  private createItems(): Record<TooltipSection, vscode.StatusBarItem> {
+  private createItems(): Record<SectionId, vscode.StatusBarItem> {
     const config = this.config;
     const align = config.alignment === 'Right' ? vscode.StatusBarAlignment.Right : vscode.StatusBarAlignment.Left;
     const slots = config.order.length + 1; // metrics + gear
     const top = config.alignment === 'Left' ? config.priority : config.priority + slots - 1;
 
-    const created = {} as Record<TooltipSection, vscode.StatusBarItem>;
+    const created = {} as Record<SectionId, vscode.StatusBarItem>;
     config.order.forEach((section, index) => {
       const item = vscode.window.createStatusBarItem(align, top - index);
       item.command = 'mirabar.refresh';
@@ -183,7 +183,7 @@ export class StatusBarMonitor implements vscode.Disposable {
       this.settingsItem.tooltip = trustedMarkdown(buildSettingsTooltip(config, this.isDarwin));
       this.settingsItem.show();
     }
-    for (const section of TOOLTIP_SECTIONS) {
+    for (const section of SECTIONS) {
       this.lastTooltipAt[section] = NEVER; // new items have no tooltip yet
     }
     return created;
@@ -200,7 +200,7 @@ export class StatusBarMonitor implements vscode.Disposable {
     }
   }
 
-  private hide(section: TooltipSection): void {
+  private hide(section: SectionId): void {
     const item = this.items[section];
     if (this.shown.delete(item)) {
       item.hide();
@@ -211,7 +211,7 @@ export class StatusBarMonitor implements vscode.Disposable {
    * Writes a rendered section to its widget, touching only what changed: rewriting an unchanged
    * text or tooltip makes VS Code re-render the item and closes an open hover.
    */
-  private apply(section: TooltipSection, rendered: Rendered, at: number): void {
+  private apply(section: SectionId, rendered: Rendered, at: number): void {
     const item = this.items[section];
     if (item.text !== rendered.text) {
       item.text = rendered.text;
@@ -231,7 +231,7 @@ export class StatusBarMonitor implements vscode.Disposable {
 
   // --- schedule ------------------------------------------------------------------------------------
 
-  private visible(section: TooltipSection): boolean {
+  private visible(section: SectionId): boolean {
     const c = this.config;
     switch (section) {
       case 'cpu':
@@ -297,7 +297,7 @@ export class StatusBarMonitor implements vscode.Disposable {
         }
       }
     }
-    for (const section of TOOLTIP_SECTIONS) {
+    for (const section of SECTIONS) {
       try {
         this.processSection(section, now, force);
         delete this.lastErrors[section];
@@ -319,7 +319,7 @@ export class StatusBarMonitor implements vscode.Disposable {
    */
   private schedule(): void {
     let next = Number.POSITIVE_INFINITY;
-    for (const section of TOOLTIP_SECTIONS) {
+    for (const section of SECTIONS) {
       if (this.visible(section)) {
         next = Math.min(next, this.lastReadAt[section] + this.config.statusBarMs[section]);
       }
@@ -342,7 +342,7 @@ export class StatusBarMonitor implements vscode.Disposable {
    * Live: with every reading. Static: on click, and with auto-refresh at the read closest to the tooltip
    * interval (so the update time in the tooltip is always the time of its reading).
    */
-  private tooltipDue(section: TooltipSection, now: number, force: boolean): boolean {
+  private tooltipDue(section: SectionId, now: number, force: boolean): boolean {
     const c = this.config;
     if (force || this.lastTooltipAt[section] === NEVER || c.tooltipMode === 'Live') {
       return true;
@@ -354,7 +354,7 @@ export class StatusBarMonitor implements vscode.Disposable {
   }
 
   /** @param at - Monotonic time of the reading, shown as the wall-clock time it was taken. */
-  private context(at: number, section: TooltipSection): RenderContext {
+  private context(at: number, section: SectionId): RenderContext {
     const wallAt = this.clock.wallNow() - (this.clock.now() - at);
     return {
       config: this.config,
@@ -363,7 +363,7 @@ export class StatusBarMonitor implements vscode.Disposable {
     };
   }
 
-  private processSection(section: TooltipSection, now: number, force: boolean): void {
+  private processSection(section: SectionId, now: number, force: boolean): void {
     if (!this.visible(section)) {
       this.hide(section);
       return;
@@ -500,7 +500,7 @@ function trustedMarkdown(value: string): vscode.MarkdownString {
  */
 export function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): string {
   const mode = config.tooltipMode;
-  const shown: Record<TooltipSection, boolean> = {
+  const shown: Record<SectionId, boolean> = {
     cpu: config.showCpuUsage,
     freq: config.showCpuFreq,
     temp: config.showCpuTemp,
@@ -511,14 +511,14 @@ export function buildSettingsTooltip(config: MiraBarConfig, isDarwin: boolean): 
   // Stored values, to flag where what applies differs from what is set.
   const stored = readStoredIntervals();
   let raised = false;
-  const barCell = (section: TooltipSection): string => {
+  const barCell = (section: SectionId): string => {
     if (config.statusBarMs[section] > stored.statusBarMs[section]) {
       raised = true;
       return `${formatDuration(config.statusBarMs[section])} *`;
     }
     return formatDuration(config.statusBarMs[section]);
   };
-  const tooltipCell = (section: TooltipSection): string => {
+  const tooltipCell = (section: SectionId): string => {
     if (mode === 'Live' || (config.tooltipAutoRefresh && stored.tooltipMs[section] < config.statusBarMs[section])) {
       return 'with bar'; // Live, or a tooltip interval shorter than the status bar
     }

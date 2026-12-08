@@ -1,4 +1,4 @@
-import { MAX_INTERVAL_MS, MAX_PRIORITY, measuredMinimums, MIN_INTERVAL_MS, MIN_PRIORITY, TOOLTIP_SECTIONS, type TooltipSection } from '../config.js';
+import { MAX_INTERVAL_MS, MAX_PRIORITY, measuredMinimums, MIN_INTERVAL_MS, MIN_PRIORITY, SECTIONS, type SectionId } from '../config.js';
 import { SECTION_LABELS } from '../sections.js';
 import {
   ALIGNMENTS,
@@ -27,18 +27,18 @@ function limits(platform: NodeJS.Platform) {
 }
 
 /** Section names of this platform, as in the status bar and the gear tooltip (sections.ts). */
-function sectionNames(platform: NodeJS.Platform): Record<TooltipSection, string> {
-  const names = {} as Record<TooltipSection, string>;
-  for (const section of TOOLTIP_SECTIONS) {
+function sectionNames(platform: NodeJS.Platform): Record<SectionId, string> {
+  const names = {} as Record<SectionId, string>;
+  for (const section of SECTIONS) {
     names[section] = SECTION_LABELS[section](platform === 'darwin');
   }
   return names;
 }
 
 /** Section names inside a sentence: 'Temperature' -> 'temperature', 'CPU usage' unchanged. */
-function textNames(platform: NodeJS.Platform): Record<TooltipSection, string> {
+function textNames(platform: NodeJS.Platform): Record<SectionId, string> {
   const names = sectionNames(platform);
-  for (const section of TOOLTIP_SECTIONS) {
+  for (const section of SECTIONS) {
     const name = names[section];
     if (/^[A-Z][a-z]/.test(name)) {
       names[section] = name.charAt(0).toLowerCase() + name.slice(1);
@@ -78,7 +78,7 @@ function onlyOn(target: NodeJS.Platform, platform: NodeJS.Platform): string {
 function lockedList(platform: NodeJS.Platform): string {
   const min = measuredMinimums(platform);
   const names = textNames(platform);
-  const parts = TOOLTIP_SECTIONS.filter((s) => min[s] > MIN_INTERVAL_MS).map((s) => `${names[s]} ${min[s]} ms`);
+  const parts = SECTIONS.filter((s) => min[s] > MIN_INTERVAL_MS).map((s) => `${names[s]} ${min[s]} ms`);
   return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 

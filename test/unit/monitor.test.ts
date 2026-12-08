@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import * as vscode from 'vscode';
 import type { Clock } from '../../src/clock.js';
 import { COMMAND_IDS, TOOLTIP_COMMANDS } from '../../src/commands.js';
-import { getConfig, type MiraBarConfig, type TooltipSection } from '../../src/config.js';
+import { getConfig, type MiraBarConfig, type SectionId } from '../../src/config.js';
 import { StatusBarMonitor } from '../../src/monitor.js';
 import type { DiskProvider } from '../../src/disk/disk_provider.js';
 import type { TelemetryPlatformProvider } from '../../src/platform/interface.js';
@@ -91,7 +91,7 @@ function item(label: string): MockItem {
   return found;
 }
 
-type ReadSection = Exclude<TooltipSection, 'disk'>;
+type ReadSection = Exclude<SectionId, 'disk'>;
 
 const memory = (n: number): MemoryInfo => ({
   totalBytes: 16e9,
@@ -148,11 +148,11 @@ function fakeDisk() {
   return { disk, requests };
 }
 
-type Intervals = Partial<Record<TooltipSection, number>>;
+type Intervals = Partial<Record<SectionId, number>>;
 
 /** The default configuration with only the `show` sections visible, no gear widget, and the given intervals. */
 function cfg(
-  show: TooltipSection[],
+  show: SectionId[],
   {
     statusBarMs = {},
     tooltipMs = {},

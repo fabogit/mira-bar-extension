@@ -3,7 +3,7 @@
  * Markdown. Pure functions (no VS Code API, no sampling), so every section renders the same way
  * whatever schedule triggered it.
  */
-import type { MiraBarConfig, TooltipSection } from './config.js';
+import type { MiraBarConfig, SectionId } from './config.js';
 import {
   barCell,
   FREQ_TEXT_WIDTH,
@@ -40,7 +40,7 @@ export interface RenderContext {
 }
 
 /** Full section names, as in the settings panel ('freq' is system load on macOS, frequency on Linux). */
-export const SECTION_LABELS: Record<TooltipSection, (isDarwin: boolean) => string> = {
+export const SECTION_LABELS: Record<SectionId, (isDarwin: boolean) => string> = {
   cpu: () => 'CPU usage',
   freq: (isDarwin) => (isDarwin ? 'System load' : 'CPU frequency'),
   temp: () => 'Temperature',
